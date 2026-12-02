@@ -492,11 +492,9 @@ function role(){
   return ROLES[best];
 }
 function msg(){
-  const r=role();
   const pick=(arr,idx)=>idx.map(i=>arr[i]).join('、');
   return [
-    `【${CONFIG.title}】`,
-    ...(A.hero?[`最喜歡的《小王子》角色：${HEROES.find(h=>h.k===A.hero).n}`]:[]),
+    `【見面資訊】`,
     `我是：${A.name.trim()||'（沒留暱稱）'}（${A.rel===REL.length-1&&A.relOther.trim()?`其他：${A.relOther.trim()}`:REL[A.rel]}）`,
     `我在：${cityName()}`,
     `方便的時間：${dateLabels().join('；')||'（沒選）'}`,
@@ -508,11 +506,6 @@ function msg(){
     ...(groupOK()&&A.invitees.length?[`希望你也邀請：${A.invitees.join('、')}`]:[]),
     ...(A.acts.some(i=>ACTS[i]==='吃飯')?[`飲食：${A.food.length?pick(FOOD,A.food):'沒有特別'}${A.budget>=0?`；預算：${budgetList()[A.budget]}`:''}${A.foodNote.trim()?`（備註：${A.foodNote.trim()}）`:''}`]:[]),
     ...(A.gift.trim()?[`想要的手信：${A.gift.trim()}`]:[]),
-    `喜歡的氣氛：${VIBE[A.vibe]}`,
-    `見面時的我：${ARR[A.arrive]}`,
-    `我的赴約角色：${r.n}`,
-    `猜猜我：猜中 ${hits()} / ${scored()}`,
-    openAns()?`你覺得你是我的：${openAns()}`:null
   ].filter(Boolean).join('\n');
 }
 
@@ -615,7 +608,7 @@ function view(id){
   if(id==='cd'){
     const home=(A.city>=0&&A.city<CONFIG.trips.length)?A.city:-1;
     const showAll=A.showAll||home<0;
-    let html=`<p class="small">見面卡 1 / ${CARD_N}</p><h2>你想要在哪個城市見到我？</h2>
+    let html=`<p class="small">見面資訊 1 / ${CARD_N}</p><h2>你想要在哪個城市見到我？</h2>
     ${opts(CONFIG.trips.map(t=>t.city).concat(['其他城市（地點由你決定，我來配合）']),A.city,'city')}
     ${isOther()?`<label class="f" for="co">你在哪裡？（選填）</label><input id="co" type="text" maxlength="20" placeholder="例如：新加坡" value="${esc(A.cityOther)}" data-i="cityOther">
     <p class="small">我暫時沒排到那邊，你可以看看其他城市的時間，或告訴我你什麼時候方便。</p>`:''}`;
@@ -629,7 +622,7 @@ function view(id){
   }
   if(id==='plan'){
     const eat=A.acts.some(i=>ACTS[i]==='吃飯');
-    return `<p class="small">見面卡 2 / ${CARD_N}</p><h2>你比較想怎麼見面？</h2>${opts(FORMAT,A.format,'format')}${inviteBox()}
+    return `<p class="small">見面資訊 2 / ${CARD_N}</p><h2>你比較想怎麼見面？</h2>${opts(FORMAT,A.format,'format')}${inviteBox()}
     <h2 style="margin-top:26px">你想跟我一起做什麼？</h2><p class="sub">選填，沒有想法也可以直接略過，交給我安排。</p>
     ${opts(ACTS.map((t,i)=>ACT_ICON[i]+' '+t),A.acts,'act')}
     ${A.acts.length?`<label class="f" for="at">${esc(planLabel())}（選填）</label>
@@ -645,13 +638,13 @@ function view(id){
     <input id="gf" type="text" maxlength="60" placeholder="例如：鳳梨酥、當地的零食、明信片" value="${esc(A.gift)}" data-i="gift">
     <button class="btn" data-a="next" ${canNext(id)?'':'disabled'}>下一步</button>`;
   }
-  if(id==='mood')return `<p class="small">見面卡 3 / ${CARD_N}</p><h2>你比較喜歡哪種氣氛？</h2>${opts(VIBE,A.vibe,'vibe')}
+  if(id==='mood')return `<p class="small">見面資訊 3 / ${CARD_N}</p><h2>你比較喜歡哪種氣氛？</h2>${opts(VIBE,A.vibe,'vibe')}
     <h2 style="margin-top:26px">久違見面，或第一次見面，你通常會？</h2>${opts(ARR,A.arrive,'arrive')}
-    <button class="btn" data-a="next" ${canNext(id)?'':'disabled'}>看我的見面卡</button>`;
+    <button class="btn" data-a="next" ${canNext(id)?'':'disabled'}>看我的赴約角色</button>`;
   if(id==='result'){
     const r=role(),m=msg();
     return `
-    <h2>你的見面卡</h2>
+    <h2>你的赴約角色</h2>
     <div class="card">
       <div class="em">${r.svg}</div>
       <p class="small">你是我的故事裡的…</p><div class="rn">${esc(A.name.trim()||'未留暱稱')}　${r.n}</div>
@@ -666,7 +659,7 @@ function view(id){
       </dl>
     </div>
     <p class="small">小王子角色只是好玩的分類，不是正式測驗。</p>
-    <h2 style="margin-top:22px">把見面卡傳給我</h2>
+    <h2 style="margin-top:22px">把見面資訊傳給我</h2>
     <p class="sub" style="margin-bottom:4px">留 Email，確定時間後我會直接寄行事曆邀請給你，點一下就能加進你的 Google 日曆，不會忘記。<br>沒有 Email 也沒關係，留 IG，我會私訊你。</p>
     <label class="f" for="em">Email</label>
     <input id="em" type="email" inputmode="email" maxlength="100" placeholder="選填，建議留，收行事曆邀請用" value="${esc(A.email)}" data-i="email" autocomplete="email" style="margin-bottom:8px">
