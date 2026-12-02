@@ -819,7 +819,7 @@ document.addEventListener('click',async e=>{
     case 'again':A=fresh();step=0;render(false);break;
     case 'vibe':A.vibe=v;render(true);break;
     case 'arrive':A.arrive=v;render(true);break;
-    case 'igcopy':{
+    case 'igcopy':case 'copy':{
       {let ok=false;
         try{if(navigator.clipboard)navigator.clipboard.writeText(msg()).catch(()=>{});ok=!!navigator.clipboard}catch(_){}
         if(!ok){try{const t=document.getElementById('out');t.select();t.setSelectionRange(0,99999);document.execCommand('copy')}catch(_){}}}
