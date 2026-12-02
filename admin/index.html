@@ -81,6 +81,17 @@ pre{white-space:pre-wrap;margin:4px 0;font:inherit}
 .wk{grid-template-columns:40px repeat(7,minmax(112px,1fr))}
 }
 .btn.del{border-color:var(--no);color:var(--no);background:#fff}
+.blk.tb{background:#DCE6F2;border:1.5px dashed #3E5F8A;color:var(--ink);cursor:pointer}
+.blk.tb.sent{background:#3E5F8A;color:#fff;border:0}
+.pill.tb{background:#DCE6F2;border:1px dashed #3E5F8A}
+.pill.tb.sent{background:#3E5F8A;color:#fff;border:0}
+.tag.tb{background:#3E5F8A}
+.cand{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid #A8895A44}
+.cand label{margin:0;font-weight:400;flex:1}
+.cand input{margin-top:6px}
+.cands{max-height:42vh;overflow:auto;border:2px solid var(--line);border-radius:8px;padding:0 10px;background:#fff8}
+.hint-ok{color:var(--ok)}.hint-warn{color:#A06A00}.hint-bad{color:var(--no)}
+.chip .x{border:0;background:none;color:var(--no);font:inherit;cursor:pointer;padding:0 0 0 4px}
 
 </style>
 </head>
@@ -91,6 +102,7 @@ pre{white-space:pre-wrap;margin:4px 0;font:inherit}
   <div id="msg" role="status"></div>
   <div class="tabs" id="tabs">
     <button data-t="cal" class="on">排程日曆</button>
+    <button data-t="tb">飯局</button>
     <button data-t="rep">所有回覆</button>
     <button data-t="roster">誰還沒填</button>
     <button id="reload">重新整理</button>
@@ -105,7 +117,7 @@ const IGU='https:'+SL+SL+'ig.me'+SL+'m'+SL;
 const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL+SL)===0||t.indexOf('https:'+SL+SL)===0};
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
-let D={rows:[],roster:[],missing:[]},tab='cal',cur=null;
+let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -117,6 +129,8 @@ async function call(fn,...a){
   if(fn==='confirmBooking'){body.id=a[0];body.o=a[1]}
   else if(fn==='cancelBooking'||fn==='deleteRow'){body.id=a[0]}
   else if(fn==='saveRoster'){body.names=a[0]}
+  else if(fn==='saveTable'){body.t=a[0]}
+  else if(fn==='deleteTable'){body.id=a[0]}
   let res;
   try{res=await fetch(API,{method:'POST',body:JSON.stringify(body)})}catch(e){throw new Error('連不上伺服器，請檢查網路後再試')}
   let j;try{j=await res.json()}catch(e){throw new Error('伺服器回應格式不對，請確認後台已用「新版本」重新部署')}
@@ -138,7 +152,7 @@ window.addEventListener('unhandledrejection',ev=>diag('頁面錯誤：'+((ev.rea
 async function load(){
   if(!KEY){showLogin('');return}
   diag('正在載入資料…');
-  try{const r=await call('adminData');if(!r||!r.rows)throw new Error('伺服器回傳空白');D.rows=r.rows;D.roster=r.roster;D.missing=r.missing;render()}
+  try{const r=await call('adminData');if(!r||!r.rows)throw new Error('伺服器回傳空白');D.rows=r.rows;D.roster=r.roster;D.missing=r.missing;D.tables=r.tables||[];render()}
   catch(e){
     if(/沒有權限/.test(e.message)){try{localStorage.removeItem('adminKey')}catch(_){}KEY='';showLogin('密碼不對，請再試一次');return}
     $('#sum').textContent='載入失敗：'+e.message+'（請把這行文字抄給 Claude）';
@@ -148,7 +162,7 @@ function render(){
   const total=D.rows.length,conf=D.rows.filter(r=>r.status==='已確認').length;
   $('#sum').textContent=`已收到 ${total} 份回覆，已確認 ${conf} 位，待安排 ${total-conf} 位`+(D.roster.length?`，名單上還沒填：${D.missing.length} 位`:'');
   document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#view').innerHTML=tab==='cal'?viewCal():tab==='rep'?viewRep():viewRoster();
+  $('#view').innerHTML=tab==='cal'?viewCal():tab==='tb'?viewTables():tab==='rep'?viewRep():viewRoster();
   if(tab==='cal'&&CV.mode==='week'&&CV.sc){CV.sc=false;const w=document.querySelector('.wkscroll');
     if(w&&w.scrollWidth>w.clientWidth){const cw=(w.scrollWidth-40)/7;w.scrollLeft=Math.max(0,(pdate(CV.a).getDay())*cw-4)}}
 }
@@ -171,7 +185,7 @@ const tmin=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?+m[1]*60+ +m[2
 let CV={mode:'month',a:ymd(new Date())};
 const H0=7,HH=40;
 function buildIndex(){
-  const ix={};const g=d=>ix[d]||(ix[d]={conf:[],av:[],pr:[]});
+  const ix={};const g=d=>ix[d]||(ix[d]={conf:[],av:[],pr:[],tb:[]});
   D.rows.forEach(r=>{
     if(r.status==='已確認'&&r.confDate){g(r.confDate).conf.push(r);return}
     r.slots.forEach(sl=>{
@@ -181,6 +195,7 @@ function buildIndex(){
       for(let i=0,d=a;d<=z&&i<60;i++,d=addDays(a,i))g(ymd(d)).av.push({r:r,s:sl});
     });
   });
+  (D.tables||[]).forEach(t=>{if(pdate(t.date))g(t.date).tb.push(t)});
   return ix;
 }
 function lanes(items){
@@ -198,17 +213,17 @@ function viewCal(){
   else{const s0=addDays(a,-a.getDay()),e0=addDays(s0,6);title=`${s0.getMonth()+1}/${s0.getDate()} – ${e0.getMonth()+1}/${e0.getDate()}`}
   h+=`<div class="cbar"><h2>${esc(title)}</h2><button class="btn sm" data-act="nav" data-v="-1">‹</button><button class="btn sm" data-act="nav" data-v="0">今天</button><button class="btn sm" data-act="nav" data-v="1">›</button><span class="sp"></span>
   <span class="seg"><button class="btn sm ${month?'on':''}" data-act="mode" data-v="month">月</button> <button class="btn sm ${month?'':'on'}" data-act="mode" data-v="week">週</button></span></div>
-  <div class="legend"><span class="chip" style="background:var(--ok);color:#fff;border-color:var(--ok)">已確認</span><span class="chip" style="background:#F4DCA5;border-style:dashed">朋友可以的時段（點名字安排）</span><span class="chip" style="border-style:dashed">對方提議</span></div>`;
+  <div class="legend"><span class="chip" style="background:var(--ok);color:#fff;border-color:var(--ok)">已確認</span><span class="chip" style="background:#F4DCA5;border-style:dashed">朋友可以的時段（點名字安排）</span><span class="chip" style="border-style:dashed">對方提議</span><span class="chip" style="background:#DCE6F2;border:2px dashed #3E5F8A">飯局（草稿）</span><span class="chip" style="background:#3E5F8A;color:#fff;border-color:#3E5F8A">飯局（已通知）</span></div>`;
   if(month){
     const f=new Date(a.getFullYear(),a.getMonth(),1),st=addDays(f,-f.getDay());
     h+='<div class="mgrid">'+WD.map(w=>`<div class="mh">${w}</div>`).join('');
     for(let i=0;i<42;i++){
-      const d=addDays(st,i),k=ymd(d),x=ix[k]||{conf:[],av:[],pr:[]};
+      const d=addDays(st,i),k=ymd(d),x=ix[k]||{conf:[],av:[],pr:[],tb:[]};
       if(i>=35&&d.getMonth()!==a.getMonth())break;
       const names=[...new Set(x.av.map(v=>v.r.id))].length;
       h+=`<div class="mc ${d.getMonth()!==a.getMonth()?'o':''} ${k===today?'t':''}" data-act="goweek" data-d="${k}"><span class="mn">${d.getDate()}</span>`+
         x.conf.slice(0,2).map(r=>`<span class="pill ok"><span class="tm">${esc(r.confTime.split(/[–-]/)[0])} </span>${esc(r.name)}</span>`).join('')+(x.conf.length>2?`<span class="pill ok">+${x.conf.length-2}</span>`:'')+
-        (names?`<span class="pill av"><span class="lg">${names} 人可以</span><span class="sh">${names}人</span></span>`:'')+(x.pr.length?`<span class="pill pr"><span class="lg">${x.pr.length} 個提議</span><span class="sh">${x.pr.length}提議</span></span>`:'')+`</div>`;
+        (names?`<span class="pill av"><span class="lg">${names} 人可以</span><span class="sh">${names}人</span></span>`:'')+(x.pr.length?`<span class="pill pr"><span class="lg">${x.pr.length} 個提議</span><span class="sh">${x.pr.length}提議</span></span>`:'')+(x.tb.length?`<span class="pill tb ${x.tb.every(t=>t.status==='已通知')?'sent':''}"><span class="lg">🍽 ${x.tb.length} 桌</span><span class="sh">🍽${x.tb.length}桌</span></span>`:'')+`</div>`;
     }
     h+='</div><p class="small">點某一天，就會展開成那一週的時間表。</p>';
   }else{
@@ -216,14 +231,14 @@ function viewCal(){
     h+='<div class="wkscroll"><div class="wk"><div class="wh tc" style="border-left:0"></div>'+days.map(d=>`<div class="wh ${ymd(d)===today?'t':''}">${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）</div>`).join('');
     // all-day row
     h+='<div class="wad tc" style="border-left:0;font-size:.7rem;color:var(--sub)">全天</div>'+days.map(d=>{
-      const x=ix[ymd(d)]||{av:[],pr:[]};
+      const x=ix[ymd(d)]||{av:[],pr:[],tb:[]};
       const al=x.av.filter(v=>!v.s.note);
       return `<div class="wad">${al.map(v=>`<button class="chip" data-act="book" data-id="${esc(v.r.id)}" data-d="${ymd(d)}" data-city="${esc(v.s.city)}" data-note="">${esc(v.r.name)}</button>`).join('')}</div>`}).join('');
     // time grid
     let tl='';for(let hr=H0;hr<=24;hr++)tl+=`<span style="top:${(hr-H0)*HH}px">${hr===24?'':hr+':00'}</span>`;
     h+=`<div class="tl tc" style="height:${(24-H0)*HH}px">${tl}</div>`;
     days.forEach(d=>{
-      const k=ymd(d),x=ix[k]||{conf:[],av:[],pr:[]},items=[];
+      const k=ymd(d),x=ix[k]||{conf:[],av:[],pr:[],tb:[]},items=[];
       x.conf.forEach(r=>{const p=r.confTime.split(/[–-]/);const a0=tmin(p[0]),b0=tmin(p[1]);if(a0!=null&&b0!=null)items.push({a:a0,b:b0,t:'ok',r:r})});
       const grp={};
       x.av.filter(v=>v.s.note).forEach(v=>{const t=NOTE_T(v.s.note);const key='av|'+t[0]+'|'+t[1]+'|'+v.s.city+'|'+v.s.note;(grp[key]=grp[key]||{a:tmin(t[0]),b:tmin(t[1]),t:'av',city:v.s.city,note:v.s.note,list:[]}).list.push(v.r)});
@@ -231,15 +246,17 @@ function viewCal(){
       const pg={};
       x.pr.forEach(v=>{const t=NOTE_T(v.s.note||'');const key='pr|'+t[0]+'|'+t[1]+'|'+(v.s.place||'')+'|'+v.s.note;(pg[key]=pg[key]||{a:tmin(t[0]),b:tmin(t[1]),t:'pr',city:v.s.place||v.r.city,note:v.s.note,list:[]}).list.push(v.r)});
       Object.values(pg).forEach(g=>items.push(g));
+      x.tb.forEach(t=>{const a0=tmin(t.start),b0=tmin(t.end);if(a0!=null&&b0!=null)items.push({a:a0,b:b0,t:'tb',tb:t})});
       lanes(items);
       h+=`<div class="col ${k===today?'t':''}" style="height:${(24-H0)*HH}px">`+items.map(it=>{
         const top=Math.max(0,(it.a-H0*60)/60*HH),ht=Math.max(28,(it.b-it.a)/60*HH-2);
         const pos=`top:${top}px;height:${ht}px;left:calc(${it.l/it.n*100}% + 1px);width:calc(${100/it.n}% - 3px)`;
+        if(it.t==='tb'){const t=it.tb;return `<div class="blk tb ${t.status==='已通知'?'sent':''}" style="${pos}" data-act="edittb" data-id="${esc(t.id)}"><b>${esc(t.start)}–${esc(t.end)} 🍽 ${esc(t.status)}</b>${esc(t.place||t.city)} · ${t.members.length} 位</div>`}
         if(it.t==='ok')return `<div class="blk ok" style="${pos}" data-act="book" data-id="${esc(it.r.id)}"><b>${esc(it.r.confTime)}</b>${esc(it.r.name)}${it.r.confCity?' · '+esc(it.r.confCity):''}</div>`;
         return `<div class="blk ${it.t}" style="${pos}"><b>${it.t==='pr'?'提議 ':''}${esc(it.note)} · ${esc(it.city)}</b>`+it.list.map(r=>`<button class="chip" data-act="book" data-id="${esc(r.id)}" data-d="${k}" data-city="${esc(it.city)}" data-note="${esc(it.note)}">${esc(r.name)}</button>`).join('')+`</div>`;
       }).join('')+`</div>`;
     });
-    h+='</div></div><p class="small">點綠色方塊可以改時間；點黃色方塊裡的名字可以直接安排。左右可以滑動。</p>';
+    h+='</div></div><p class="small">點綠色方塊可以改時間；點黃色方塊裡的名字可以直接安排；點藍色方塊可以改飯局。左右可以滑動。</p>';
   }
   const none=D.rows.filter(r=>r.status!=='已確認'&&!r.slots.length);
   if(none.length)h+=`<h2>沒選到時段／時間都不行（${none.length}）</h2>`+none.map(r=>`<button class="chip" data-act="book" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('')+`<p class="small">這些人要你再跟他們約，點名字可手動指定日期。</p>`;
@@ -264,6 +281,96 @@ function viewRoster(){
   ${D.roster.length?`<h2>還沒填（${D.missing.length}）</h2>${D.missing.map(n=>`<span class="chip">${esc(n)}</span>`).join('')||'<p class="small">全部都填了 🎉</p>'}
   <h2>已填（${done.length}）</h2>${done.map(n=>`<span class="chip">${esc(n)} ✓</span>`).join('')}`:''}`;
 }
+
+function memNames(t){return t.members.map(id=>{const r=D.rows.find(x=>x.id===id);return r?r.name:'（已刪除）'})}
+function viewTables(){
+  const list=D.tables.slice().sort((x,y)=>(x.date+x.start).localeCompare(y.date+y.start));
+  let h=`<p><button class="btn pri" data-act="newtb">＋ 新增飯局</button></p>
+  <p class="small">一桌最多 6 位，同一個人同一時間只能在一桌。目前只是排桌，還不會寄信，也不會建 Google 日曆活動。朋友彼此不會看到同桌有誰。</p>`;
+  if(!list.length)return h+'<p class="small">還沒有飯局，按上面的「新增飯局」開始。</p>';
+  return h+list.map(t=>`<div class="card">
+    <b>${esc(fmtDay(t.date))} ${esc(t.start)}–${esc(t.end)}</b><span class="tag tb">${esc(t.status)}</span>
+    <div>${esc([t.city,t.place].filter(Boolean).join('　'))||'<span class="small">還沒填地點</span>'}</div>
+    <div>${t.members.length?t.members.map((id,i)=>`<span class="chip">${esc(memNames(t)[i])}<button class="x" data-act="rmmem" data-id="${esc(t.id)}" data-m="${esc(id)}" aria-label="移出這桌">×</button></span>`).join(''):'<span class="small">還沒有人</span>'} <span class="small">（${t.members.length}/6）</span></div>
+    ${t.note?`<div class="small">備註：${esc(t.note)}</div>`:''}
+    <div class="small">通知時${t.showMates?'會':'不會'}顯示同桌的人</div>
+    <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
+}
+function overlap(d1,s1,e1,d2,s2,e2){return d1===d2&&tmin(s1)<tmin(e2)&&tmin(s2)<tmin(e1)}
+function availOf(r,date,s0,e0){
+  const dm=pdate(date),a0=tmin(s0),b0=tmin(e0);
+  if(!dm||a0==null||b0==null)return 'none';
+  let best='no';
+  const rank={no:0,day:1,prop:2,ok:3};
+  const up=k=>{if(rank[k]>rank[best])best=k};
+  r.slots.forEach(sl=>{
+    const a=pdate(sl.d);if(!a)return;
+    if(sl.prop){if(sl.d!==date)return;if(sl.note){const t=NOTE_T(sl.note);up(tmin(t[0])<b0&&a0<tmin(t[1])?'prop':'day')}else up('prop');return}
+    const z=pdate(sl.to)||a;if(dm<a||dm>z)return;
+    if(!sl.note){up('ok');return}
+    const t=NOTE_T(sl.note);up(tmin(t[0])<b0&&a0<tmin(t[1])?'ok':'day');
+  });
+  return best;
+}
+function openTable(id){
+  const t=id?D.tables.find(x=>x.id===id):null;if(id&&!t)return;
+  TB={id:t?t.id:'',members:t?t.members.slice():[]};
+  const v=t||{date:'',start:'12:00',end:'14:00',city:'',place:'',note:'',showMates:0};
+  $('#box').innerHTML=`<h2 style="margin-top:0">${t?'編輯飯局':'新增飯局'}</h2>
+  <label>日期</label><input type="date" id="tbd" value="${esc(v.date)}">
+  <div class="row"><div><label>開始</label><input type="time" id="tbs" value="${esc(v.start)}"></div><div><label>結束</label><input type="time" id="tbe" value="${esc(v.end)}"></div></div>
+  <div class="row"><div><label>城市</label><input id="tbc" value="${esc(v.city)}"></div><div><label>地點</label><input id="tbp" value="${esc(v.place)}" placeholder="餐廳名稱"></div></div>
+  <label>備註（只有你看得到）</label><input id="tbn" value="${esc(v.note)}">
+  <label><input type="checkbox" id="tbm" ${v.showMates?'checked':''}> 通知時讓同桌的人看到彼此的名字（預設不顯示）</label>
+  <label>選這桌的人 <span class="small" id="tbcount"></span></label>
+  <div class="cands" id="cands"></div>
+  <p><button class="btn pri" id="tbok">儲存</button> <button class="btn" id="tbno">取消</button></p>
+  <div id="tberr" class="small" style="color:var(--no)"></div>`;
+  $('#tbno').onclick=closeBook;$('#tbok').onclick=saveTb;
+  renderCand();
+  $('#modal').style.display='flex';
+}
+function renderCand(){
+  const date=$('#tbd').value,s0=$('#tbs').value,e0=$('#tbe').value;
+  const full=TB.members.length>=6;
+  $('#tbcount').textContent=`（已選 ${TB.members.length}/6）`;
+  $('#cands').innerHTML=D.rows.map(r=>{
+    const busy=D.tables.some(x=>x.id!==TB.id&&x.members.indexOf(r.id)>=0&&overlap(x.date,x.start,x.end,date,s0,e0));
+    const on=TB.members.indexOf(r.id)>=0;
+    const av=availOf(r,date,s0,e0);
+    const solo=r.status==='已確認'&&overlap(r.confDate,r.confTime.split(/[–-]/)[0],r.confTime.split(/[–-]/)[1]||'',date,s0,e0);
+    const tags=[];
+    if(busy)tags.push('<span class="hint-bad">已被排進同時段的另一桌</span>');
+    else if(av==='ok')tags.push('<span class="hint-ok">這個時段可以</span>');
+    else if(av==='prop')tags.push('<span class="hint-ok">他提議過這天</span>');
+    else if(av==='day')tags.push('<span class="hint-warn">那天有選，但不是這個時段</span>');
+    else if(av==='no')tags.push('<span class="hint-warn">不在他選的時段內</span>');
+    if(solo)tags.push('<span class="hint-warn">那時已有個別行程</span>');
+    return `<div class="cand"><input type="checkbox" class="cb" id="cb_${esc(r.id)}" data-id="${esc(r.id)}" ${on?'checked':''} ${busy||(!on&&full)?'disabled':''}>
+      <label for="cb_${esc(r.id)}"><b>${esc(r.name)}</b>　<span class="small">${esc(r.city)}</span><br>${tags.join('　')}</label></div>`}).join('')||'<p class="small">還沒有人回覆。</p>';
+}
+async function saveTb(){
+  const t={id:TB.id,date:$('#tbd').value,start:$('#tbs').value,end:$('#tbe').value,city:$('#tbc').value,place:$('#tbp').value,note:$('#tbn').value,showMates:$('#tbm').checked?1:0,members:TB.members.slice()};
+  if(!t.date||!t.start||!t.end){$('#tberr').textContent='請填日期和時間';return}
+  $('#tbok').disabled=true;$('#tberr').textContent='處理中…';
+  try{const res=await call('saveTable',t);D.tables=res.tables;closeBook();render();toast('飯局已儲存')}
+  catch(e){$('#tberr').textContent='失敗：'+e.message;$('#tbok').disabled=false}
+}
+async function delTb(id){
+  const t=D.tables.find(x=>x.id===id);if(!t)return;
+  if(!confirm('確定要刪除 '+fmtDay(t.date)+' '+t.start+' 這桌飯局嗎？（朋友的回覆不會被刪）'))return;
+  try{const res=await call('deleteTable',id);D.tables=res.tables;render();toast('已刪除飯局')}catch(err){toast('失敗：'+err.message)}
+}
+async function rmMember(id,m){
+  const t=D.tables.find(x=>x.id===id);if(!t)return;
+  try{const res=await call('saveTable',Object.assign({},t,{members:t.members.filter(x=>x!==m)}));D.tables=res.tables;render();toast('已移出這桌')}catch(err){toast('失敗：'+err.message)}
+}
+document.addEventListener('change',e=>{
+  if(e.target.classList&&e.target.classList.contains('cb')){
+    const id=e.target.dataset.id,i=TB.members.indexOf(id);
+    if(e.target.checked&&i<0)TB.members.push(id);if(!e.target.checked&&i>=0)TB.members.splice(i,1);renderCand();
+  }else if(e.target.id==='tbd'||e.target.id==='tbs'||e.target.id==='tbe'){renderCand()}
+});
 function NOTE_T(n){n=n||'';return /早/.test(n)?['09:00','11:30']:/晚/.test(n)?['18:30','21:00']:/下午/.test(n)?['14:00','17:00']:['12:00','14:00']}
 function openBook(id,pre){
   const r=D.rows.find(x=>x.id===id);if(!r)return;
@@ -300,7 +407,7 @@ function mailBody(r){
 async function delRow(id,fromModal){
   const r=D.rows.find(x=>x.id===id);if(!r)return;
   if(!confirm('確定要刪除「'+r.name+'」這筆回覆嗎？\n試算表上的這一列會被刪掉，如果已排行程，日曆上的活動也會一起刪除。刪掉就回不來了。'))return;
-  try{const res=await call('deleteRow',id);D.rows=res.rows;D.roster=res.roster;D.missing=res.missing;if(fromModal)closeBook();render();toast('已刪除')}catch(err){toast('失敗：'+err.message)}
+  try{const res=await call('deleteRow',id);D.rows=res.rows;D.roster=res.roster;D.missing=res.missing;if(res.tables)D.tables=res.tables;if(fromModal)closeBook();render();toast('已刪除')}catch(err){toast('失敗：'+err.message)}
 }
 function closeBook(){$('#modal').style.display='none';cur=null}
 async function submitBook(force){
@@ -336,6 +443,10 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act;
   if(a==='del')delRow(b.dataset.id,false);
+  if(a==='newtb')openTable('');
+  if(a==='edittb')openTable(b.dataset.id);
+  if(a==='deltb')delTb(b.dataset.id);
+  if(a==='rmmem')rmMember(b.dataset.id,b.dataset.m);
   if(a==='nav'){const v=+b.dataset.v,d=pdate(CV.a);CV.sc=true;CV.a=v===0?ymd(new Date()):ymd(CV.mode==='month'?new Date(d.getFullYear(),d.getMonth()+v,1):addDays(d,7*v));render()}
   if(a==='mode'){CV.mode=b.dataset.v;CV.sc=true;render()}
   if(a==='goweek'){CV.a=b.dataset.d;CV.mode='week';CV.sc=true;render()}

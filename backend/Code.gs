@@ -12,6 +12,11 @@ const SHEET_ROSTER = '名單';
 const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見面方式', '想邀請', 'Email', 'IG',
   '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色'];
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
+// 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
+const SHEET_TABLE = '飯局';
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註'];
+const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
+const TABLE_MAX = 6;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -89,6 +94,7 @@ function setup() {
   const rs = sheet_(SHEET_REPLY, HEAD);
   rs.getRange(1, 1, 1, HEAD.length).setValues([HEAD]); // 補上新欄位的標題
   sheet_(SHEET_ROSTER, ['暱稱（把你要邀請的朋友一個一個填在這一欄）']);
+  tableSheet_();
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -142,6 +148,9 @@ function adminApi_(d) {
       case 'confirmBooking': data = confirmBooking(d.key, d.id, d.o || {}); break;
       case 'cancelBooking': data = cancelBooking(d.key, d.id); break;
       case 'deleteRow': data = deleteRow(d.key, d.id); break;
+      case 'listTables': data = listTables(d.key); break;
+      case 'saveTable': data = saveTable(d.key, d.t || {}); break;
+      case 'deleteTable': data = deleteTable(d.key, d.id); break;
       default: throw new Error('不支援的操作');
     }
     return json_({ ok: true, data: data });
@@ -179,7 +188,7 @@ function doGet(e) {
 
 function adminData(key) {
   auth_(key);
-  return { rows: allRows_(), roster: rosterNames_(), missing: missing_() };
+  return { rows: allRows_(), roster: rosterNames_(), missing: missing_(), tables: allTables_() };
 }
 
 function saveRoster(key, names) {
@@ -279,8 +288,90 @@ function deleteRow(key, id) {
     const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
     if (r.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(r.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
     f.s.deleteRow(f.no);
-    return { rows: allRows_(), roster: rosterNames_(), missing: missing_() };
+    dropMember_(r.id);
+    return { rows: allRows_(), roster: rosterNames_(), missing: missing_(), tables: allTables_() };
   } finally {
     try { lock.releaseLock(); } catch (e2) {}
   }
+}
+
+
+/* ---------- 飯局（分桌）：目前只存資料，還不寄信、不建日曆活動 ---------- */
+function tableSheet_() {
+  const s = sheet_(SHEET_TABLE, THEAD);
+  // 日期與時間欄位一律當純文字，避免試算表自動轉成日期格式（只在還沒設定時做一次）
+  const c = s.getRange(2, TCOL['日期'] + 1);
+  if (c.getNumberFormat() !== '@') {
+    s.getRange(1, 1, 1, THEAD.length).setValues([THEAD]);
+    s.getRange(2, TCOL['日期'] + 1, MAX_ROWS, 3).setNumberFormat('@');
+  }
+  return s;
+}
+function timeStr_(v) {
+  return isDate_(v) ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || '');
+}
+function tableObj_(r, no) {
+  const mem = String(r[TCOL['成員']] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return {
+    row: no, id: String(r[TCOL['飯局ID']]), date: fmtDate_(r[TCOL['日期']]),
+    start: timeStr_(r[TCOL['開始']]), end: timeStr_(r[TCOL['結束']]),
+    city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
+    members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
+    status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
+    note: String(r[TCOL['備註']] || '')
+  };
+}
+function allTables_() {
+  const s = tableSheet_();
+  const n = s.getLastRow() - 1;
+  if (n < 1) return [];
+  return s.getRange(2, 1, n, THEAD.length).getValues().map((r, i) => tableObj_(r, i + 2)).filter(t => t.id);
+}
+function listTables(key) {
+  auth_(key);
+  return { tables: allTables_() };
+}
+function toMin_(t) { const m = /^(\d{2}):(\d{2})$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; }
+
+/** t = {id?, date, start, end, city, place, members:[回覆ID], showMates, note}；沒有 id 就是新增 */
+function saveTable(key, t) {
+  auth_(key);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '') || !/^\d{2}:\d{2}$/.test(t.start || '') || !/^\d{2}:\d{2}$/.test(t.end || ''))
+    throw new Error('日期或時間格式不對');
+  if (toMin_(t.end) <= toMin_(t.start)) throw new Error('結束時間要比開始時間晚');
+  const ids = {}; allRows_().forEach(r => ids[r.id] = r.name);
+  const seen = {}; const members = [];
+  (Array.isArray(t.members) ? t.members : []).forEach(m => { m = String(m); if (ids[m] && !seen[m]) { seen[m] = 1; members.push(m); } });
+  if (members.length > TABLE_MAX) throw new Error('同一桌最多 ' + TABLE_MAX + ' 位');
+  const others = allTables_().filter(x => x.id !== t.id && x.date === t.date && toMin_(x.start) < toMin_(t.end) && toMin_(t.start) < toMin_(x.end));
+  const clash = [];
+  others.forEach(x => x.members.forEach(m => { if (seen[m] && clash.indexOf(ids[m]) < 0) clash.push(ids[m]); }));
+  if (clash.length) throw new Error(clash.join('、') + ' 已經被排進同時段的另一桌了');
+  const s = tableSheet_();
+  const old = t.id ? allTables_().filter(x => x.id === t.id)[0] : null;
+  if (t.id && !old) throw new Error('找不到這個飯局');
+  const row = [
+    old ? old.id : Utilities.getUuid().slice(0, 8), t.date, t.start, t.end,
+    safe_(t.city, 40), safe_(t.place, 80), members.join(','), t.showMates ? 1 : 0,
+    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300)
+  ];
+  if (old) s.getRange(old.row, 1, 1, THEAD.length).setValues([row]);
+  else s.appendRow(row);
+  return { tables: allTables_() };
+}
+function deleteTable(key, id) {
+  auth_(key);
+  const t = allTables_().filter(x => x.id === String(id))[0];
+  if (!t) throw new Error('找不到這個飯局');
+  if (t.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(t.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
+  tableSheet_().deleteRow(t.row);
+  return { tables: allTables_() };
+}
+// 刪掉某人的回覆時，一併把他從各桌拿掉
+function dropMember_(rid) {
+  const s = tableSheet_();
+  allTables_().forEach(t => {
+    if (t.members.indexOf(rid) < 0) return;
+    s.getRange(t.row, TCOL['成員'] + 1).setValue(t.members.filter(m => m !== rid).join(','));
+  });
 }
