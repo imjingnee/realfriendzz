@@ -155,6 +155,11 @@ const CONFIG={
   /* ★ 你會在哪些城市、哪些日期。d = 日期（YYYY-MM-DD），to = 結束日（選填），note = 備註（選填，例如：晚上、午餐）
      下面是範例，請換成你真實的行程 */
   trips:[
+    {city:'台北',cur:'TW',when:[
+      {d:'2026-12-06',note:'午、晚'},{d:'2026-12-07',to:'2026-12-09',note:'晚上'},
+      {d:'2026-12-27',note:'早、午'},{d:'2026-12-30',to:'2026-12-31',note:'晚上'},
+      {d:'2027-01-01',to:'2027-01-03',note:'早、午、晚'},{d:'2027-01-04',to:'2027-01-06',note:'晚上'},{d:'2027-01-08',to:'2027-01-09',note:'早、午、晚'}]},
+    {city:'台南／高雄',cur:'TW',when:[{d:'2026-12-28',note:'早、午、晚'},{d:'2026-12-29',note:'早、午'}]},
     {city:'吉隆坡',when:[{d:'2026-12-11',note:'中午'},{d:'2026-12-11',note:'晚上'},{d:'2026-12-12',note:'早上'},{d:'2026-12-25',note:'午、晚'}]},
     {city:'關丹',when:[{d:'2026-12-17',note:'晚上'},{d:'2026-12-18',note:'晚上'},{d:'2026-12-19',note:'晚上'},{d:'2026-12-20',note:'晚上'},{d:'2026-12-21',note:'早上'}]},
     {city:'馬六甲',when:[{d:'2026-12-22',note:'早、午、晚'}]},
@@ -179,7 +184,7 @@ const FOOD=['葷素都吃','偏素或吃素','有忌口或過敏（請在下方�
 /* 價位會依城市換幣別：只會出現在馬來西亞、新加坡、台灣，其他地名只顯示等級、不寫金額 */
 const CURS={MY:{n:'馬幣',u:'RM',t:[30,60,100]},TW:{n:'新台幣',u:'NT$',t:[300,600,1000]},SG:{n:'新幣',u:'S$',t:[15,30,60]}};
 function curKey(){
-  if(A.city>=0&&A.city<CONFIG.trips.length)return 'MY';
+  if(A.city>=0&&A.city<CONFIG.trips.length)return CONFIG.trips[A.city].cur||'MY';
   const c=(A.cityOther||'').trim();
   if(/台|臺|taiwan|taipei/i.test(c))return 'TW';
   if(/新加坡|獅城|singapore/i.test(c))return 'SG';
@@ -539,7 +544,8 @@ function calView(home,showAll){
   const all={};cis.forEach(ci=>{const m=dayMap(ci);Object.keys(m).forEach(d=>(all[d]=all[d]||[]).push(ci))});
   const days=Object.keys(all).sort();if(!days.length)return '<p class="sub">這個城市目前沒有排日期，請用下面的「提議別的時間」告訴我你方便的日子，我再跟你約。</p>';
   const t0=new Date(),todayS=`${t0.getFullYear()}-${pad2(t0.getMonth()+1)}-${pad2(t0.getDate())}`;
-  const months=[];{let [fy,fm]=days[0].slice(0,7).split('-').map(Number);const [ly,lm]=days[days.length-1].slice(0,7).split('-').map(Number);
+  const fut=days.filter(d=>d>=todayS),startD=(fut.length?fut:days)[0];
+  const months=[];{let [fy,fm]=startD.slice(0,7).split('-').map(Number);const [ly,lm]=days[days.length-1].slice(0,7).split('-').map(Number);
     for(let k=0;k<12;k++){months.push(`${fy}-${pad2(fm)}`);if(fy===ly&&fm===lm+2)break;fm++;if(fm>12){fm=1;fy++}}}
   if(!months.includes(A.calMonth))A.calMonth=months[0];
   const mi=months.indexOf(A.calMonth),[y,mo]=A.calMonth.split('-').map(Number);
@@ -610,7 +616,7 @@ function view(id){
     const home=(A.city>=0&&A.city<CONFIG.trips.length)?A.city:-1;
     const showAll=A.showAll||home<0;
     let html=`<p class="small">見面卡 1 / ${CARD_N}</p><h2>你想要在哪個城市見到我？</h2>
-    ${opts(CONFIG.trips.map(t=>t.city).concat(['其他城市']),A.city,'city')}
+    ${opts(CONFIG.trips.map(t=>t.city).concat(['其他城市（地點由你決定，我來配合）']),A.city,'city')}
     ${isOther()?`<label class="f" for="co">你在哪裡？（選填）</label><input id="co" type="text" maxlength="20" placeholder="例如：新加坡" value="${esc(A.cityOther)}" data-i="cityOther">
     <p class="small">我暫時沒排到那邊，你可以看看其他城市的時間，或告訴我你什麼時候方便。</p>`:''}`;
     if(A.city>=0){
@@ -661,9 +667,12 @@ function view(id){
     </div>
     <p class="small">小王子角色只是好玩的分類，不是正式測驗。</p>
     <h2 style="margin-top:22px">把見面卡傳給我</h2>
-    <label class="f" for="em">想收到「確定可以約」的通知嗎？留 Email 或 IG 都可以（選填）</label>
-    <input id="em" type="email" inputmode="email" maxlength="100" placeholder="Email" value="${esc(A.email)}" data-i="email" autocomplete="email" style="margin-bottom:8px">
-    <input id="ig" type="text" maxlength="60" placeholder="IG 帳號（不含 @）" value="${esc(A.ig)}" data-i="ig" autocomplete="off">
+    <p class="sub" style="margin-bottom:4px">留 Email，確定時間後我會直接寄行事曆邀請給你，點一下就能加進你的 Google 日曆，不會忘記。<br>沒有 Email 也沒關係，留 IG，我會私訊你。</p>
+    <label class="f" for="em">Email</label>
+    <input id="em" type="email" inputmode="email" maxlength="100" placeholder="選填，建議留，收行事曆邀請用" value="${esc(A.email)}" data-i="email" autocomplete="email" style="margin-bottom:8px">
+    <label class="f" for="ig">IG 帳號（不含 @）</label>
+    <input id="ig" type="text" maxlength="60" placeholder="選填，沒 Email 的話請留這個" value="${esc(A.ig)}" data-i="ig" autocomplete="off">
+    <p class="small" style="margin-top:6px">你留的聯絡方式只用來安排這次見面，不會公開或給別人。</p>
     <textarea id="out" rows="11" readonly style="margin-top:14px">${esc(m)}</textarea>
     ${CONFIG.igUser?`<a class="btn" data-a="igcopy" href="https://ig.me/m/${encodeURIComponent(CONFIG.igUser)}" target="_blank" rel="noopener" style="margin-top:14px">📩 用 IG 傳給我</a>
     <p class="small" id="hint" role="status">${esc(A.hint||'按下去會自動複製訊息並打開 IG 私訊，貼上送出就好。')}</p>`:`<p class="small" id="hint" role="status">${esc(A.hint)}</p>`}
