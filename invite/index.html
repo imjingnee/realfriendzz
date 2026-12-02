@@ -509,6 +509,19 @@ function msg(){
   ].filter(Boolean).join('\n');
 }
 
+/* 給我自己看的資料：只會存進我的後台（試算表「訊息」欄），不會出現在傳給我的那段文字裡 */
+function msgFull(){
+  const r=role();
+  return [msg(),'','── 以下是回覆者的遊戲資料（只有我看得到）──',
+    ...(A.hero?[`最喜歡的《小王子》角色：${HEROES.find(h=>h.k===A.hero).n}`]:[]),
+    `喜歡的氣氛：${VIBE[A.vibe]}`,
+    `見面時的我：${ARR[A.arrive]}`,
+    `赴約角色：${r.n}`,
+    `猜猜我：猜中 ${hits()} / ${scored()}`,
+    openAns()?`你覺得你是我的：${openAns()}`:null
+  ].filter(x=>x!==null).join('\n');
+}
+
 /* ===== 畫面 ===== */
 function opts(list,sel,act,extra=''){
   return `<div class="stack">${list.map((t,i)=>`<button type="button" class="opt ${(Array.isArray(sel)?sel.includes(i):sel===i)?'on':''}" data-a="${act}" data-v="${i}" ${extra}>${esc(t)}</button>`).join('')}</div>`;
@@ -750,7 +763,7 @@ async function sendData(){
     const emailGood=emailOK(A.email.trim());
       const r=role(),relation=A.rel===REL.length-1&&A.relOther.trim()?'其他：'+A.relOther.trim():REL[A.rel];
       const payload={name:A.name.trim(),relation,city:cityName(),dates:dateLabels(),slots:slotsData(),format:FORMAT[A.format],
-        invitees:groupOK()?A.invitees.slice(0,5):[],email:emailGood?A.email.trim():'',ig:A.ig.trim().replace(/^@/,''),role:r.n,guess:`${hits()} / ${scored()}`,hero:(HEROES.find(h=>h.k===A.hero)||{}).n||'',acts:A.acts.map(i=>ACTS[i]),planText:[A.actText.trim(),(A.acts.some(i=>ACTS[i]==='吃飯')&&A.budget>=0)?'預算：'+budgetList()[A.budget]:'',A.gift.trim()?'手信：'+A.gift.trim():''].filter(Boolean).join('｜'),planLink:normLink(A.actLink),message:msg()};
+        invitees:groupOK()?A.invitees.slice(0,5):[],email:emailGood?A.email.trim():'',ig:A.ig.trim().replace(/^@/,''),role:r.n,guess:`${hits()} / ${scored()}`,hero:(HEROES.find(h=>h.k===A.hero)||{}).n||'',acts:A.acts.map(i=>ACTS[i]),planText:[A.actText.trim(),(A.acts.some(i=>ACTS[i]==='吃飯')&&A.budget>=0)?'預算：'+budgetList()[A.budget]:'',A.gift.trim()?'手信：'+A.gift.trim():''].filter(Boolean).join('｜'),planLink:normLink(A.actLink),message:msgFull()};
       const jobs=[];
       if(CONFIG.sheetUrl)jobs.push((async()=>{
         const res=await fetch(CONFIG.sheetUrl,{method:'POST',body:JSON.stringify(payload)});
