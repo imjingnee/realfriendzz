@@ -175,16 +175,13 @@ const ACTS=['吃飯','逛逛／玩','算塔羅','其他'];
 const ACT_ICON=['🍽️','🎡','🔮','✨'];
 const FORMAT=['一對一見面','小聚（我們幾個朋友一起）','都可以'];
 const FOOD=['葷素都吃','偏素或吃素','有忌口或過敏（請在下方備註）','不吃辣','愛吃辣','愛甜點'];
-/* 價位會依城市換幣別：四個行程城市都是馬幣；「其他」會依填的地名猜（猜不到就只顯示等級、不寫金額） */
-const CURS={MY:{n:'馬幣',u:'RM',t:[30,60,100]},TW:{n:'新台幣',u:'NT$',t:[300,600,1000]},SG:{n:'新幣',u:'S$',t:[15,30,60]},HK:{n:'港幣',u:'HK$',t:[100,200,400]},JP:{n:'日圓',u:'¥',t:[1000,2000,4000]},CN:{n:'人民幣',u:'RMB ',t:[50,100,200]}};
+/* 價位會依城市換幣別：只會出現在馬來西亞、新加坡、台灣，其他地名只顯示等級、不寫金額 */
+const CURS={MY:{n:'馬幣',u:'RM',t:[30,60,100]},TW:{n:'新台幣',u:'NT$',t:[300,600,1000]},SG:{n:'新幣',u:'S$',t:[15,30,60]}};
 function curKey(){
   if(A.city>=0&&A.city<CONFIG.trips.length)return 'MY';
   const c=(A.cityOther||'').trim();
   if(/台|臺|taiwan|taipei/i.test(c))return 'TW';
   if(/新加坡|獅城|singapore/i.test(c))return 'SG';
-  if(/香港|hong\s?kong/i.test(c))return 'HK';
-  if(/日本|東京|大阪|京都|japan|tokyo|osaka/i.test(c))return 'JP';
-  if(/中國|中国|北京|上海|廣州|广州|深圳|china/i.test(c))return 'CN';
   return '';
 }
 function budgetList(){
