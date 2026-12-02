@@ -301,21 +301,7 @@ RT.snake=[
 ".....ggggggg",
 "......dddddd",
 "............"];
-RT.rose=[
-"............",
-"...pp.pp....",
-"..rrrrrrrr..",
-"..rKrrrrKr..",
-"..rrrmmrrr..",
-"...rrrrrr...",
-".....ss.....",
-"..l..ss..l..",
-"..ll.ss.ll..",
-".....ss.....",
-".....ss.....",
-"..bbbbbbbb..",
-"..bbbbbbbb..",
-"............"];
+RT.rose=["....mmmm....", "....mrrm....", "..mmrrrrmm..", ".mrmmmmmmrm.", "mrrmppppmrrm", "mrrmKppKmrrm", ".mrrmppmrrm.", "..mmrmmrmm..", "..mrrmrrrm..", "...mmmmmm...", "....ss....", "..ll.ss.ll..", "..bbbbbbbb..", "..bbbbbbbb.."];
 
 var RCR={
  spikes3:["..K..KK..K..","..KKKKKKKK..","..kkkGGkkk.."],
@@ -695,9 +681,9 @@ const WALKERS={
     body:["..Y....YY....Y..","..YY..YYYY..YY..","..YYYYYRRYYYYY..","..yyyyyyyyyyyy..","...HHHHHHHHHH...","..HHHHHHHHHHHH..","..HHSSSSSSSSHH..","..HSSSSSSSSSSH..","..HSSESSSSESSH..","..hSSESSSSESSh..","..hSSSSSSSSSSh..","...hSSSSSSSSh...","....FFFFFFFF....","...FFFFFFFFFFFF.","..CCCFFFCCCC.FF.","..CCCCCCCCCCCC..","..CCcCCCCCCcCC..","..CCCCCCCCCCCC..","..SSCCCCCCCCSS..","...cCCCCCCCCc..."]},
   fox:{pal:{O:'#E0862B',o:'#B8651A',T:'#D17A22',W:'#F6EBD2',K:'#3A2A1A',N:'#6B3F1A',P:'#C9751F',B:'#F6EBD2'},
     body:["..oO........Oo..","..OOo......oOO..","..OOOOooooOOOO..","..OOOOOOOOOOOO..","..OOOOOOOOOOOO..","..OOKOOOOOOKOO..","..OOKOOOOOOKOO..","..OWWOOOOOOWWO..","...WWWWOOWWWW...","....WWWNNWWW....","....WWWWWWWW....","....OOWWWWOO....","...OOOWWWWOOO...","...OOOWWWWOOO...","..OOOOWWWWOOOO..","..OOOOOWWOOOOOT.","..OOOOOOOOOOOTTT","..OOoOOOOOOOTTTT","..OOOOOOOOOOTTTT","...OOOOOOOOO.TTW"],
-    legs:["....PPPPPPPP.TTW","....PPPPPPPP.TWW","....PPP..PPP..W.","....PPP..PPP....","....PPP..PPP...."]},
-  rose:{pal:{R:'#D6384B',r:'#A3202F',p:'#F27B8A',h:'#FFC2CB',E:'#3A2A1A',c:'#FF8FA0',m:'#7A1420',G:'#4F8A3A',g:'#34692A',L:'#7FB069',l:'#4D7A3A',B:'#2F4F24'},
-    body:[".....rrrrrr.....", "...rrRRRRRRrr...", "..rRRRRRRRRRRr..", ".rRRhhRRRRRRRRr.", ".rRhRRRRRRRRRRr.", ".rRRRRRRRRRRRRr.", ".rRRRERRRRERRRr.", ".rRRRERRRRERRRr.", ".rRccRRRRRRccRr.", ".rRRRRRmmRRRRRr.", "..rRRRRRRRRRRr..", "...rrRRRRRRrr...", ".....rrrrrr.....", "......gGGg......", ".LLL..gGGg..LLL.", ".lLLL.GGGG.LLLl.", "..lL...GG...Ll..", ".......GG.......", ".......GG.......", ".......GG......."],
+    top:3,legs:["....PPPPPPPP.TTW","....PPPPPPPP.TWW"]},
+  rose:{pal:{R:'#D6384B',r:'#A3202F',p:'#F9A8B4',h:'#FF8FA0',E:'#3A2A1A',c:'#FF6F85',m:'#7A1420',G:'#4F8A3A',g:'#34692A',L:'#7FB069',l:'#4D7A3A',B:'#2F4F24'},
+    body:["......rrrr......", ".....rrhRrr.....", ".....rhhRRr.....", "..rrrrRRRRrrrr..", ".rhRRrrrrrrhRRr.", ".rhRRrrpprrhRRr.", ".rRRRrEppErRRRr.", ".rRRRcppppcRRRr.", "..rrrRrmmrRrrr..", "...rhRRrrhRRr...", "...rRRRrrRRRr...", "...rRRRrrRRRr...", "....rrr..rrr....", "................", "......gGGg......", ".LLL..gGGg..LLL.", ".lLLL.GGGG.LLLl.", "..lL...GG...Ll..", ".......GG.......", ".......GG......."],
     legs:[".......GG.......",".......GG.......",".......GG.......",".......GG.......",".......GG......."],
     A:["......GGG.......","......BBBB......","......BBBB......"],hop:1}
 };
@@ -706,7 +692,8 @@ function walkerSvg(kind){
   const legs=W.legs||["....PPPPPPPP....","....PPPPPPPP....","....PPP..PPP....","....PPP..PPP....","....PPP..PPP...."];
   const A=W.A||["....PPP..PP.....","...BBBB..BBB....","...BBBB........."];
   const B=A.map(r=>r.split('').reverse().join(''));
-  return '<svg viewBox="0 0 16 28">'+pxSprite(body,P,0,0)+pxSprite(legs,P,0,20)+'<g class="legA">'+pxSprite(A,P,0,25)+'</g><g class="legB">'+pxSprite(B,P,0,25)+'</g></svg>';
+  const T=W.top||0;
+  return '<svg viewBox="0 0 16 28">'+pxSprite(body,P,0,T)+pxSprite(legs,P,0,20+T)+'<g class="legA">'+pxSprite(A,P,0,25)+'</g><g class="legB">'+pxSprite(B,P,0,25)+'</g></svg>';
 }
 function syncHero(){
   const w=document.getElementById('walker');if(!w)return;
