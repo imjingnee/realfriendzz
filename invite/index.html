@@ -667,9 +667,12 @@ function view(id){
     </div>
     <p class="small">小王子角色只是好玩的分類，不是正式測驗。</p>
     <h2 style="margin-top:22px">把見面卡傳給我</h2>
-    <label class="f" for="em">想收到「確定可以約」的通知嗎？留 Email 或 IG 都可以（選填）</label>
+    <p class="sub" style="margin-bottom:4px">留 Email，確定時間後我會直接寄行事曆邀請給你，點一下就能加進你的 Google 日曆，不會忘記。<br>沒有 Email 也沒關係，留 IG，我會私訊你。</p>
+    <label class="f" for="em">Email（選填，建議留，收行事曆邀請用）</label>
     <input id="em" type="email" inputmode="email" maxlength="100" placeholder="Email" value="${esc(A.email)}" data-i="email" autocomplete="email" style="margin-bottom:8px">
+    <label class="f" for="ig">IG 帳號（選填，沒 Email 的話請留這個）</label>
     <input id="ig" type="text" maxlength="60" placeholder="IG 帳號（不含 @）" value="${esc(A.ig)}" data-i="ig" autocomplete="off">
+    <p class="small" style="margin-top:6px">你留的聯絡方式只用來安排這次見面，不會公開或給別人。</p>
     <textarea id="out" rows="11" readonly style="margin-top:14px">${esc(m)}</textarea>
     ${CONFIG.igUser?`<a class="btn" data-a="igcopy" href="https://ig.me/m/${encodeURIComponent(CONFIG.igUser)}" target="_blank" rel="noopener" style="margin-top:14px">📩 用 IG 傳給我</a>
     <p class="small" id="hint" role="status">${esc(A.hint||'按下去會自動複製訊息並打開 IG 私訊，貼上送出就好。')}</p>`:`<p class="small" id="hint" role="status">${esc(A.hint)}</p>`}
