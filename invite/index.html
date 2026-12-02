@@ -544,7 +544,8 @@ function calView(home,showAll){
   const all={};cis.forEach(ci=>{const m=dayMap(ci);Object.keys(m).forEach(d=>(all[d]=all[d]||[]).push(ci))});
   const days=Object.keys(all).sort();if(!days.length)return '<p class="sub">這個城市目前沒有排日期，請用下面的「提議別的時間」告訴我你方便的日子，我再跟你約。</p>';
   const t0=new Date(),todayS=`${t0.getFullYear()}-${pad2(t0.getMonth()+1)}-${pad2(t0.getDate())}`;
-  const months=[];{let [fy,fm]=days[0].slice(0,7).split('-').map(Number);const [ly,lm]=days[days.length-1].slice(0,7).split('-').map(Number);
+  const fut=days.filter(d=>d>=todayS),startD=(fut.length?fut:days)[0];
+  const months=[];{let [fy,fm]=startD.slice(0,7).split('-').map(Number);const [ly,lm]=days[days.length-1].slice(0,7).split('-').map(Number);
     for(let k=0;k<12;k++){months.push(`${fy}-${pad2(fm)}`);if(fy===ly&&fm===lm+2)break;fm++;if(fm>12){fm=1;fy++}}}
   if(!months.includes(A.calMonth))A.calMonth=months[0];
   const mi=months.indexOf(A.calMonth),[y,mo]=A.calMonth.split('-').map(Number);
