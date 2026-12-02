@@ -92,6 +92,7 @@ textarea{resize:vertical;line-height:1.6}
 .card .rn{font-family:var(--serif);font-size:1.5rem;color:var(--accent);margin:4px 0 0}
 .card .tg{font-size:.84rem;color:var(--sub)}
 .card .ln{margin:10px 0 0;font-size:1rem}
+.card .qt{margin:8px 0 0;font-family:var(--serif);font-size:1.02rem;color:var(--accent);line-height:1.6}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;text-align:left;margin-top:16px;padding-top:14px;border-top:2px dashed var(--line);font-size:.9rem}
 .kv dt{color:var(--sub)}.kv dd{margin:0}
 .note{font-size:.84rem;color:var(--sub);border-top:2px solid var(--line);margin-top:22px;padding-top:12px}
@@ -175,6 +176,21 @@ const ACTS=['吃飯','逛逛／玩','算塔羅','其他'];
 const ACT_ICON=['🍽️','🎡','🔮','✨'];
 const FORMAT=['一對一見面','小聚（我們幾個朋友一起）','都可以'];
 const FOOD=['葷素都吃','偏素或吃素','有忌口或過敏（請在下方備註）','不吃辣','愛吃辣','愛甜點'];
+/* 價位會依城市換幣別：只會出現在馬來西亞、新加坡、台灣，其他地名只顯示等級、不寫金額 */
+const CURS={MY:{n:'馬幣',u:'RM',t:[30,60,100]},TW:{n:'新台幣',u:'NT$',t:[300,600,1000]},SG:{n:'新幣',u:'S$',t:[15,30,60]}};
+function curKey(){
+  if(A.city>=0&&A.city<CONFIG.trips.length)return 'MY';
+  const c=(A.cityOther||'').trim();
+  if(/台|臺|taiwan|taipei/i.test(c))return 'TW';
+  if(/新加坡|獅城|singapore/i.test(c))return 'SG';
+  return '';
+}
+function budgetList(){
+  const c=CURS[curKey()];
+  if(!c)return ['都可以，看你','平價小吃就好','一般餐廳','想吃好一點','大餐'];
+  const[a,b,d]=c.t,u=c.u;
+  return ['都可以，看你',`${u}${a} 以內（平價小吃）`,`${u}${a}–${b}（一般餐廳）`,`${u}${b}–${d}（想吃好一點）`,`${u}${d} 以上（大餐）`];
+}
 const VIBE=['安靜好聊天','熱鬧有氣氛','邊吃邊玩點小遊戲','都可以'];
 const ARR=['先在旁邊觀察一下','主動跟對方聊開','需要對方先開場','看現場氣氛再決定'];
 const TOPIC=['近況與心情','創作與作品','旅行','工作與職涯','社會議題','感情與人生','搞笑廢話','深度話題'];
@@ -286,21 +302,7 @@ RT.snake=[
 ".....ggggggg",
 "......dddddd",
 "............"];
-RT.rose=[
-"............",
-"...pp.pp....",
-"..rrrrrrrr..",
-"..rKrrrrKr..",
-"..rrrmmrrr..",
-"...rrrrrr...",
-".....ss.....",
-"..l..ss..l..",
-"..ll.ss.ll..",
-".....ss.....",
-".....ss.....",
-"..bbbbbbbb..",
-"..bbbbbbbb..",
-"............"];
+RT.rose=["....mmmm....", "....mrrm....", "..mmrrrrmm..", ".mrmmmmmmrm.", "mrrmppppmrrm", "mrrmKppKmrrm", ".mrrmppmrrm.", "..mmrmmrmm..", "..mrrmrrrm..", "...mmmmmm...", "....ss....", "..ll.ss.ll..", "..bbbbbbbb..", "..bbbbbbbb.."];
 
 var RCR={
  spikes3:["..K..KK..K..","..KKKKKKKK..","..kkkGGkkk.."],
@@ -387,13 +389,14 @@ function put(x,y,f){o+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+f
 for(var y=0;y<cr.length;y++)for(var x=0;x<12;x++){var ch=cr[y][x];if(ch==='K')put(x,y,cc[0]);else if(ch==='k')put(x,y,cc[1]);else if(ch==='G')put(x,y,cc[2])}
 for(var y2=0;y2<base.length;y2++)for(var x2=0;x2<12;x2++){var h=base[y2][x2];if(h==='.')continue;var f=c.p[h];if(f)put(x2,y2+cr.length,f)}
 return '<svg viewBox="0 0 12 '+(cr.length+base.length)+'" shape-rendering="crispEdges" aria-hidden="true">'+o+'</svg>'}
-CH.filter(function(c){return c.b==='小王子'}).forEach(function(c){for(var k in META)if(META[k].n===c.n){ROLES[k]={n:c.n,tag:META[k].tag,line:META[k].line,svg:mk(c),crown:RCC[c.c[1]][3]+RCN[c.c[0]]}}});
+var QUOTES={prince:"每個人身上都藏著一顆星球，我想聽聽你那一顆長什麼樣子。",fox:"如果知道你會來，我從前一天就開始期待。",rose:"熱鬧一點也沒關係，我有很多故事想說。",lamp:"我習慣把燈點亮，讓大家都看得見彼此。",geo:"我不出門，但我最愛聽別人走過的路。",king:"歡迎覲見，請放輕鬆，這裡沒有什麼規矩。",vain:"你一鼓掌，我就閃閃發亮。",drunk:"煩惱先放一邊，笑完再說。",biz:"這頓飯很值得，我已經算過了。",pilot:"在哪裡降落不重要，重要的是降落在你面前。",snake:"安靜地坐著也很好，等你想說的時候，我都在。"};
+CH.filter(function(c){return c.b==='小王子'}).forEach(function(c){for(var k in META)if(META[k].n===c.n){ROLES[k]={n:c.n,tag:META[k].tag,line:META[k].line,quote:QUOTES[k]||'',svg:mk(c),crown:RCC[c.c[1]][3]+RCN[c.c[0]]}}});
 })();
 
 /* ===== 狀態 ===== */
 const STEPS=['intro','who','g0','g1','g2','cd','plan','mood','result'];
 const CARD_N=3;
-const fresh=()=>({name:'',rel:-1,relOther:'',g:[-1,-1,-1],city:-1,cityOther:'',dates:[],showAll:false,hero:'',calMonth:'',dayOpen:'',acts:[],actText:'',actLink:'',proposals:[],propOpen:false,pd:'',pp:[],pplace:'',format:-1,invitees:[],inviteInput:'',food:[],foodNote:'',email:'',ig:'',vibe:-1,arrive:-1,topic:[],hint:'',sending:false,sent:false,igDone:false});
+const fresh=()=>({name:'',rel:-1,relOther:'',g:[-1,-1,-1],city:-1,cityOther:'',dates:[],showAll:false,hero:'',calMonth:'',dayOpen:'',acts:[],actText:'',actLink:'',proposals:[],propOpen:false,pd:'',pp:[],pplace:'',format:-1,invitees:[],inviteInput:'',food:[],budget:-1,gift:'',foodNote:'',email:'',ig:'',vibe:-1,arrive:-1,topic:[],hint:'',sending:false,sent:false,igDone:false});
 let A=fresh(),step=0;
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -498,7 +501,8 @@ function msg(){
     `見面方式：${FORMAT[A.format]}`,
     ...((A.email.trim()||A.ig.trim())?[`聯絡：${[A.email.trim(),A.ig.trim()&&'IG '+A.ig.trim()].filter(Boolean).join('／')}`]:[]),
     ...(groupOK()&&A.invitees.length?[`希望你也邀請：${A.invitees.join('、')}`]:[]),
-    ...(A.acts.some(i=>ACTS[i]==='吃飯')?[`飲食：${A.food.length?pick(FOOD,A.food):'沒有特別'}${A.foodNote.trim()?`（備註：${A.foodNote.trim()}）`:''}`]:[]),
+    ...(A.acts.some(i=>ACTS[i]==='吃飯')?[`飲食：${A.food.length?pick(FOOD,A.food):'沒有特別'}${A.budget>=0?`；預算：${budgetList()[A.budget]}`:''}${A.foodNote.trim()?`（備註：${A.foodNote.trim()}）`:''}`]:[]),
+    ...(A.gift.trim()?[`想要的手信：${A.gift.trim()}`]:[]),
     `喜歡的氣氛：${VIBE[A.vibe]}`,
     `見面時的我：${ARR[A.arrive]}`,
     `我的赴約角色：${r.n}`,
@@ -579,7 +583,7 @@ function view(id){
     <h1>我們來見面吧！</h1>
     <p>${esc(CONFIG.intro)}</p>
     <h2 style="margin-top:18px">歡迎來跟我約飯！</h2>
-    <p class="sub">先選一位陪你走完這段路的角色：你最喜歡《小王子》裡的哪個角色？</p>
+    <p class="sub">你最喜歡《小王子》中的哪個角色？</p>
     <div class="heroes">${HEROES.map((h,i)=>`<button type="button" class="hero ${A.hero===h.k?'on':''}" data-a="hero" data-k="${h.k}" aria-pressed="${A.hero===h.k}"><span class="hp">${walkerSvg(h.k)}</span><b>${i+1}　${h.n}</b></button>`).join('')}</div>
     <p class="small">你的答案不會被儲存。只有你按「傳給我」，我才會收到。</p>
     <button class="btn" data-a="next" ${canNext('intro')?'':'disabled'}>開始</button>`;
@@ -628,8 +632,11 @@ function view(id){
     <input id="al" type="url" inputmode="url" maxlength="300" placeholder="例如 Google 地圖、IG、網站" value="${esc(A.actLink)}" data-i="actLink">
     <p class="small" id="alh" role="status">${linkOK(A.actLink)?'':'連結格式好像不太對，請檢查一下，或清空不填。'}</p>`:''}
     ${eat?`<h2 style="margin-top:26px">吃的方面，我要注意什麼？</h2><p class="sub">可以多選，也可以略過。</p>${opts(FOOD,A.food,'food')}
+    <h2 style="margin-top:22px">用餐預算（每人）</h2><p class="sub">選填，大概的感覺就好。${CURS[curKey()]?'（'+CURS[curKey()].n+'）':''}</p>${opts(budgetList(),A.budget,'budget')}
     <label class="f" for="fn">忌口或過敏備註（選填）</label>
     <input id="fn" type="text" maxlength="40" placeholder="例如：不吃牛、花生過敏" value="${esc(A.foodNote)}" data-i="foodNote">`:''}
+    <h2 style="margin-top:26px">想要我幫你帶什麼手信？</h2><p class="sub">選填。我去旅行的時候，可以順便幫你帶。</p>
+    <input id="gf" type="text" maxlength="60" placeholder="例如：鳳梨酥、當地的零食、明信片" value="${esc(A.gift)}" data-i="gift">
     <button class="btn" data-a="next" ${canNext(id)?'':'disabled'}>下一步</button>`;
   }
   if(id==='mood')return `<p class="small">見面卡 3 / ${CARD_N}</p><h2>你比較喜歡哪種氣氛？</h2>${opts(VIBE,A.vibe,'vibe')}
@@ -644,6 +651,7 @@ function view(id){
       <p class="small">你是我的故事裡的…</p><div class="rn">${esc(A.name.trim()||'未留暱稱')}　${r.n}</div>
       <div class="tg">${r.tag}赴約者</div>
       <p class="ln">${esc(r.line)}</p>
+      ${r.quote?`<p class="qt">「${esc(r.quote)}」</p>`:''}
       <dl class="kv">
         <dt>城市</dt><dd>${esc(cityName())}</dd>
         <dt>時間</dt><dd>${esc(dateLabels().join('；'))}</dd>
@@ -676,9 +684,9 @@ const WALKERS={
     body:["..Y....YY....Y..","..YY..YYYY..YY..","..YYYYYRRYYYYY..","..yyyyyyyyyyyy..","...HHHHHHHHHH...","..HHHHHHHHHHHH..","..HHSSSSSSSSHH..","..HSSSSSSSSSSH..","..HSSESSSSESSH..","..hSSESSSSESSh..","..hSSSSSSSSSSh..","...hSSSSSSSSh...","....FFFFFFFF....","...FFFFFFFFFFFF.","..CCCFFFCCCC.FF.","..CCCCCCCCCCCC..","..CCcCCCCCCcCC..","..CCCCCCCCCCCC..","..SSCCCCCCCCSS..","...cCCCCCCCCc..."]},
   fox:{pal:{O:'#E0862B',o:'#B8651A',T:'#D17A22',W:'#F6EBD2',K:'#3A2A1A',N:'#6B3F1A',P:'#C9751F',B:'#F6EBD2'},
     body:["..oO........Oo..","..OOo......oOO..","..OOOOooooOOOO..","..OOOOOOOOOOOO..","..OOOOOOOOOOOO..","..OOKOOOOOOKOO..","..OOKOOOOOOKOO..","..OWWOOOOOOWWO..","...WWWWOOWWWW...","....WWWNNWWW....","....WWWWWWWW....","....OOWWWWOO....","...OOOWWWWOOO...","...OOOWWWWOOO...","..OOOOWWWWOOOO..","..OOOOOWWOOOOOT.","..OOOOOOOOOOOTTT","..OOoOOOOOOOTTTT","..OOOOOOOOOOTTTT","...OOOOOOOOO.TTW"],
-    legs:["....PPPPPPPP.TTW","....PPPPPPPP.TWW","....PPP..PPP..W.","....PPP..PPP....","....PPP..PPP...."]},
-  rose:{pal:{R:'#D6384B',r:'#A3202F',p:'#F27B8A',h:'#FFC2CB',E:'#3A2A1A',c:'#FF8FA0',m:'#7A1420',G:'#4F8A3A',g:'#34692A',L:'#7FB069',l:'#4D7A3A',B:'#2F4F24'},
-    body:[".....rrrrrr.....", "...rrRRRRRRrr...", "..rRRRRRRRRRRr..", ".rRRhhRRRRRRRRr.", ".rRhRRRRRRRRRRr.", ".rRRRRRRRRRRRRr.", ".rRRRERRRRERRRr.", ".rRRRERRRRERRRr.", ".rRccRRRRRRccRr.", ".rRRRRRmmRRRRRr.", "..rRRRRRRRRRRr..", "...rrRRRRRRrr...", ".....rrrrrr.....", "......gGGg......", ".LLL..gGGg..LLL.", ".lLLL.GGGG.LLLl.", "..lL...GG...Ll..", ".......GG.......", ".......GG.......", ".......GG......."],
+    top:3,legs:["....PPPPPPPP.TTW","....PPPPPPPP.TWW"]},
+  rose:{pal:{R:'#D6384B',r:'#A3202F',p:'#F9A8B4',h:'#FF8FA0',E:'#3A2A1A',c:'#FF6F85',m:'#7A1420',G:'#4F8A3A',g:'#34692A',L:'#7FB069',l:'#4D7A3A',B:'#2F4F24'},
+    body:["......rrrr......", ".....rrhRrr.....", ".....rhhRRr.....", "..rrrrRRRRrrrr..", ".rhRRrrrrrrhRRr.", ".rhRRrrpprrhRRr.", ".rRRRrEppErRRRr.", ".rRRRcppppcRRRr.", "..rrrRrmmrRrrr..", "...rhRRrrhRRr...", "...rRRRrrRRRr...", "...rRRRrrRRRr...", "....rrr..rrr....", "................", "......gGGg......", ".LLL..gGGg..LLL.", ".lLLL.GGGG.LLLl.", "..lL...GG...Ll..", ".......GG.......", ".......GG......."],
     legs:[".......GG.......",".......GG.......",".......GG.......",".......GG.......",".......GG......."],
     A:["......GGG.......","......BBBB......","......BBBB......"],hop:1}
 };
@@ -687,7 +695,8 @@ function walkerSvg(kind){
   const legs=W.legs||["....PPPPPPPP....","....PPPPPPPP....","....PPP..PPP....","....PPP..PPP....","....PPP..PPP...."];
   const A=W.A||["....PPP..PP.....","...BBBB..BBB....","...BBBB........."];
   const B=A.map(r=>r.split('').reverse().join(''));
-  return '<svg viewBox="0 0 16 28">'+pxSprite(body,P,0,0)+pxSprite(legs,P,0,20)+'<g class="legA">'+pxSprite(A,P,0,25)+'</g><g class="legB">'+pxSprite(B,P,0,25)+'</g></svg>';
+  const T=W.top||0;
+  return '<svg viewBox="0 0 16 28">'+pxSprite(body,P,0,T)+pxSprite(legs,P,0,20+T)+'<g class="legA">'+pxSprite(A,P,0,25)+'</g><g class="legB">'+pxSprite(B,P,0,25)+'</g></svg>';
 }
 function syncHero(){
   const w=document.getElementById('walker');if(!w)return;
@@ -739,7 +748,7 @@ async function sendData(){
     const emailGood=emailOK(A.email.trim());
       const r=role(),relation=A.rel===REL.length-1&&A.relOther.trim()?'其他：'+A.relOther.trim():REL[A.rel];
       const payload={name:A.name.trim(),relation,city:cityName(),dates:dateLabels(),slots:slotsData(),format:FORMAT[A.format],
-        invitees:groupOK()?A.invitees.slice(0,5):[],email:emailGood?A.email.trim():'',ig:A.ig.trim().replace(/^@/,''),role:r.n,guess:`${hits()} / ${scored()}`,hero:(HEROES.find(h=>h.k===A.hero)||{}).n||'',acts:A.acts.map(i=>ACTS[i]),planText:A.actText.trim(),planLink:normLink(A.actLink),message:msg()};
+        invitees:groupOK()?A.invitees.slice(0,5):[],email:emailGood?A.email.trim():'',ig:A.ig.trim().replace(/^@/,''),role:r.n,guess:`${hits()} / ${scored()}`,hero:(HEROES.find(h=>h.k===A.hero)||{}).n||'',acts:A.acts.map(i=>ACTS[i]),planText:[A.actText.trim(),(A.acts.some(i=>ACTS[i]==='吃飯')&&A.budget>=0)?'預算：'+budgetList()[A.budget]:'',A.gift.trim()?'手信：'+A.gift.trim():''].filter(Boolean).join('｜'),planLink:normLink(A.actLink),message:msg()};
       const jobs=[];
       if(CONFIG.sheetUrl)jobs.push((async()=>{
         const res=await fetch(CONFIG.sheetUrl,{method:'POST',body:JSON.stringify(payload)});
@@ -791,6 +800,8 @@ document.addEventListener('click',async e=>{
     case 'addinv':{const n=A.inviteInput.trim();if(n&&A.invitees.length<5&&!A.invitees.includes(n))A.invitees.push(n);A.inviteInput='';render(true);break}
     case 'delinv':A.invitees.splice(v,1);render(true);break;
     case 'food':toggle(A.food,v,0);render(true);break;
+    case 'budget':A.budget=A.budget===v?-1:v;render(true);break;
+    case 'again':A=fresh();step=0;render(false);break;
     case 'vibe':A.vibe=v;render(true);break;
     case 'arrive':A.arrive=v;render(true);break;
     case 'igcopy':{
