@@ -155,11 +155,12 @@ const CONFIG={
   /* ★ 你會在哪些城市、哪些日期。d = 日期（YYYY-MM-DD），to = 結束日（選填），note = 備註（選填，例如：晚上、午餐）
      下面是範例，請換成你真實的行程 */
   trips:[
-    {city:'吉隆坡',when:[
+    {city:'台北',cur:'TW',when:[
       {d:'2026-12-06',note:'午、晚'},{d:'2026-12-07',to:'2026-12-09',note:'晚上'},
-      {d:'2026-12-11',note:'中午'},{d:'2026-12-11',note:'晚上'},{d:'2026-12-12',note:'早上'},{d:'2026-12-25',note:'午、晚'},
-      {d:'2026-12-27',note:'早、午'},{d:'2026-12-28',note:'早、午、晚'},{d:'2026-12-29',note:'早、午'},{d:'2026-12-30',to:'2026-12-31',note:'晚上'},
+      {d:'2026-12-27',note:'早、午'},{d:'2026-12-30',to:'2026-12-31',note:'晚上'},
       {d:'2027-01-01',to:'2027-01-03',note:'早、午、晚'},{d:'2027-01-04',to:'2027-01-06',note:'晚上'},{d:'2027-01-08',to:'2027-01-09',note:'早、午、晚'}]},
+    {city:'台南／高雄',cur:'TW',when:[{d:'2026-12-28',note:'早、午、晚'},{d:'2026-12-29',note:'早、午'}]},
+    {city:'吉隆坡',when:[{d:'2026-12-11',note:'中午'},{d:'2026-12-11',note:'晚上'},{d:'2026-12-12',note:'早上'},{d:'2026-12-25',note:'午、晚'}]},
     {city:'關丹',when:[{d:'2026-12-17',note:'晚上'},{d:'2026-12-18',note:'晚上'},{d:'2026-12-19',note:'晚上'},{d:'2026-12-20',note:'晚上'},{d:'2026-12-21',note:'早上'}]},
     {city:'馬六甲',when:[{d:'2026-12-22',note:'早、午、晚'}]},
     {city:'古來',when:[{d:'2026-12-23',note:'早、午、晚'},{d:'2026-12-24',note:'早、午、晚'}]}
@@ -183,7 +184,7 @@ const FOOD=['葷素都吃','偏素或吃素','有忌口或過敏（請在下方�
 /* 價位會依城市換幣別：只會出現在馬來西亞、新加坡、台灣，其他地名只顯示等級、不寫金額 */
 const CURS={MY:{n:'馬幣',u:'RM',t:[30,60,100]},TW:{n:'新台幣',u:'NT$',t:[300,600,1000]},SG:{n:'新幣',u:'S$',t:[15,30,60]}};
 function curKey(){
-  if(A.city>=0&&A.city<CONFIG.trips.length)return 'MY';
+  if(A.city>=0&&A.city<CONFIG.trips.length)return CONFIG.trips[A.city].cur||'MY';
   const c=(A.cityOther||'').trim();
   if(/台|臺|taiwan|taipei/i.test(c))return 'TW';
   if(/新加坡|獅城|singapore/i.test(c))return 'SG';
@@ -614,7 +615,7 @@ function view(id){
     const home=(A.city>=0&&A.city<CONFIG.trips.length)?A.city:-1;
     const showAll=A.showAll||home<0;
     let html=`<p class="small">見面卡 1 / ${CARD_N}</p><h2>你想要在哪個城市見到我？</h2>
-    ${opts(CONFIG.trips.map(t=>t.city).concat(['其他城市']),A.city,'city')}
+    ${opts(CONFIG.trips.map(t=>t.city).concat(['其他城市（地點由你決定，我來配合）']),A.city,'city')}
     ${isOther()?`<label class="f" for="co">你在哪裡？（選填）</label><input id="co" type="text" maxlength="20" placeholder="例如：新加坡" value="${esc(A.cityOther)}" data-i="cityOther">
     <p class="small">我暫時沒排到那邊，你可以看看其他城市的時間，或告訴我你什麼時候方便。</p>`:''}`;
     if(A.city>=0){
