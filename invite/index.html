@@ -597,7 +597,7 @@ function view(id){
     <h2 style="margin-top:18px">歡迎來跟我約飯！</h2>
     <p class="sub">你最喜歡《小王子》中的哪個角色？</p>
     <div class="heroes">${HEROES.map((h,i)=>`<button type="button" class="hero ${A.hero===h.k?'on':''}" data-a="hero" data-k="${h.k}" aria-pressed="${A.hero===h.k}"><span class="hp">${walkerSvg(h.k)}</span><b>${i+1}　${h.n}</b></button>`).join('')}</div>
-    <p class="small">你的答案不會被儲存。只有你按「傳給我」，我才會收到。</p>
+    <p class="small">你的答案不會被儲存。只有你按「複製訊息」，我才會收到。</p>
     <button class="btn" data-a="next" ${canNext('intro')?'':'disabled'}>開始</button>`;
   if(id==='who')return `
     <h2>嗨嗨請問尼是誰～～</h2>
@@ -680,11 +680,10 @@ function view(id){
     <input id="ig" type="text" maxlength="60" placeholder="選填，沒 Email 的話請留這個" value="${esc(A.ig)}" data-i="ig" autocomplete="off">
     <p class="small" style="margin-top:6px">你留的聯絡方式只用來安排這次見面，不會公開或給別人。</p>
     <textarea id="out" rows="11" readonly style="margin-top:14px">${esc(m)}</textarea>
-    ${CONFIG.igUser?`<a class="btn" data-a="igcopy" href="https://ig.me/m/${encodeURIComponent(CONFIG.igUser)}" target="_blank" rel="noopener" style="margin-top:14px">📩 用 IG 傳給我</a>
-    <p class="small" id="hint" role="status">${esc(A.hint||'按下去會自動複製訊息並打開 IG 私訊，貼上送出就好。')}</p>`:`<p class="small" id="hint" role="status">${esc(A.hint)}</p>`}
-    <button type="button" class="btn" id="igdone" data-a="igdone" ${A.igDone?'disabled':'hidden'} style="margin-top:10px">${A.igDone?'✅ 謝謝你！我收到後會回你 💛':'我已經在 IG 傳給你了 ✅'}</button>
-    <p class="small" style="margin-top:14px">IG 打不開？<button type="button" class="link" data-a="copy" style="padding:0 4px">先複製訊息</button>，再自己貼到我們的 IG 聊天室。</p>
-    <p class="note">按「用 IG 傳給我」時，這份回覆也會同步存到我的後台，方便我幫你排時間；沒按之前，這張卡不會離開你的手機。</p>
+    <button type="button" class="btn" data-a="copy" style="margin-top:14px">📋 複製訊息</button>
+    <p class="small" id="hint" role="status">${esc(A.hint||'按下去會複製上面的訊息，貼給我就好（用你平常跟我聊天的方式都可以）。')}</p>
+    <button type="button" class="btn" id="igdone" data-a="igdone" ${A.igDone?'disabled':'hidden'} style="margin-top:10px">${A.igDone?'✅ 謝謝你！我收到後會回你 💛':'我已經傳給你了 ✅'}</button>
+    <p class="note">按「複製訊息」時，這份回覆也會同步存到我的後台，方便我幫你排時間；沒按之前，這張卡不會離開你的手機。</p>
     <button class="btn ghost" data-a="again">重新填一次</button>`;
   }
   return '';
@@ -819,13 +818,13 @@ document.addEventListener('click',async e=>{
     case 'again':A=fresh();step=0;render(false);break;
     case 'vibe':A.vibe=v;render(true);break;
     case 'arrive':A.arrive=v;render(true);break;
-    case 'igcopy':case 'copy':{
+    case 'copy':{
       {let ok=false;
         try{if(navigator.clipboard)navigator.clipboard.writeText(msg()).catch(()=>{});ok=!!navigator.clipboard}catch(_){}
         if(!ok){try{const t=document.getElementById('out');t.select();t.setSelectionRange(0,99999);document.execCommand('copy')}catch(_){}}}
-      const h=document.getElementById('hint');if(h)h.textContent='已複製訊息！到 IG 聊天室貼上、送出，送完記得回來按下面的按鈕喔。';
+      const h=document.getElementById('hint');if(h)h.textContent='已複製訊息！貼給我就好，貼完記得回來按下面的按鈕喔。';
       const dn=document.getElementById('igdone');if(dn)dn.hidden=false;
-      if(CONFIG.firebase||CONFIG.sheetUrl)sendData().then(ok=>{const h2=document.getElementById('hint');if(ok&&h2)h2.textContent='已複製訊息！到 IG 聊天室貼上、送出，送完記得回來按下面的按鈕喔。（這份回覆也同步送到我的後台了）'});
+      if(CONFIG.firebase||CONFIG.sheetUrl)sendData().then(ok=>{const h2=document.getElementById('hint');if(ok&&h2)h2.textContent='已複製訊息！貼給我就好，貼完記得回來按下面的按鈕喔。（這份回覆也同步送到我的後台了）'});
       break}
     case 'igdone':A.igDone=true;render(true);break;
     case 'fbsend':{
@@ -833,7 +832,7 @@ document.addEventListener('click',async e=>{
       if(!emailOK(A.email.trim())){A.hint='Email 格式好像不太對，請檢查一下，或清空不填。';render(true);break}
       A.hint='';render(true);
       const ok=await sendData();
-      if(!ok)A.hint='直接傳送失敗了，請改用上面的 IG 或複製。';
+      if(!ok)A.hint='直接傳送失敗了，請再按一次「複製訊息」。';
       render(true);break}
     case 'share':{
       let done=false;
