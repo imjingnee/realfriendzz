@@ -117,7 +117,7 @@ const IGU='https:'+SL+SL+'ig.me'+SL+'m'+SL;
 const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL+SL)===0||t.indexOf('https:'+SL+SL)===0};
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
-let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null;
+let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null,SG=[];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -283,11 +283,49 @@ function viewRoster(){
 }
 
 function memNames(t){return t.members.map(id=>{const r=D.rows.find(x=>x.id===id);return r?r.name:'（已刪除）'})}
+function periodLab(n){n=n||'';return /早/.test(n)?'早上':/晚/.test(n)?'晚上':/下午/.test(n)?'下午':'中午'}
+function suggestGroups(){
+  const g={},ad=[],today=ymd(new Date());
+  const busy=(r,d,s,e)=>D.tables.some(x=>x.members.indexOf(r.id)>=0&&overlap(x.date,x.start,x.end,d,s,e));
+  const put=(grp,r)=>{if(!grp.m.some(x=>x.id===r.id))grp.m.push(r)};
+  D.rows.filter(r=>r.status!=='已確認').forEach(r=>{
+    r.slots.forEach(sl=>{
+      const a=pdate(sl.d);if(!a)return;const z=sl.prop?a:(pdate(sl.to)||a);
+      for(let i=0,d=a;d<=z&&i<60;i++,d=addDays(a,i)){
+        const k=ymd(d);if(k<today)continue;
+        if(sl.note){const t=NOTE_T(sl.note),key=k+'|'+t[0];put(g[key]=g[key]||{d:k,s:t[0],e:t[1],lab:periodLab(sl.note),m:[]},r)}
+        else ad.push({r:r,k:k});
+      }
+    });
+  });
+  ad.forEach(x=>{
+    const ks=Object.keys(g).filter(key=>key.indexOf(x.k+'|')===0);
+    if(!ks.length){g[x.k+'|12:00']={d:x.k,s:'12:00',e:'14:00',lab:'整天',m:[]};ks.push(x.k+'|12:00')}
+    ks.forEach(key=>put(g[key],x.r));
+  });
+  return Object.keys(g).map(k=>g[k]).map(x=>{x.m=x.m.filter(r=>!busy(r,x.d,x.s,x.e));return x}).filter(x=>x.m.length>=2)
+    .sort((x,y)=>(x.d+x.s).localeCompare(y.d+y.s)||y.m.length-x.m.length);
+}
+function wantsEach(a,b){const n=v=>String(v||'').replace(/\s+/g,'').toLowerCase();return n(a.invitees).indexOf(n(b.name))>=0&&n(b.name)!==''}
 function viewTables(){
   const list=D.tables.slice().sort((x,y)=>(x.date+x.start).localeCompare(y.date+y.start));
   let h=`<p><button class="btn pri" data-act="newtb">＋ 新增飯局</button></p>
-  <p class="small">一桌最多 6 位，同一個人同一時間只能在一桌。目前只是排桌，還不會寄信，也不會建 Google 日曆活動。朋友彼此不會看到同桌有誰。</p>`;
-  if(!list.length)return h+'<p class="small">還沒有飯局，按上面的「新增飯局」開始。</p>';
+  <p class="small">一桌最多 6 位，同一個人同一時間只能在一桌。朋友彼此不會看到同桌有誰（除非你通知時勾選顯示）。</p>`;
+  SG=suggestGroups();
+  h+='<h2>建議合併（時段重疊，可以一起吃）</h2>';
+  if(!SG.length)h+='<p class="small">目前沒有兩人以上時段重疊、又還沒排桌的組合。</p>';
+  h+=SG.map((x,i)=>{
+    const pairs=[];x.m.forEach(a=>x.m.forEach(b=>{if(a!==b&&wantsEach(a,b))pairs.push(a.name+' 想邀請 '+b.name)}));
+    return `<div class="card"><b>${esc(fmtDay(x.d))} ${esc(x.lab)} ${esc(x.s)}–${esc(x.e)}</b><span class="tag tb">${x.m.length} 人可以</span>
+    <div>${x.m.map(r=>`<span class="chip">${esc(r.name)}</span>`).join('')}</div>
+    ${x.m.length>6?'<div class="small">超過 6 位，開桌時會先放前 6 位，其餘請自己調整。</div>':''}
+    ${pairs.length?`<div class="small">💬 ${esc(pairs.join('、'))}</div>`:''}
+    <button class="btn sm pri" data-act="sugtb" data-i="${i}">用這些人排成一桌</button></div>`}).join('');
+  const inTb={};D.tables.forEach(t=>t.members.forEach(m=>inTb[m]=1));
+  const free=D.rows.filter(r=>!inTb[r.id]);
+  h+=`<h2>還沒排進飯局的人（${free.length}）</h2>`+(free.map(r=>`<span class="chip">${esc(r.name)}</span>`).join('')||'<p class="small">大家都排好了 🎉</p>');
+  h+=`<h2>誰跟誰一起吃飯（已排的飯局）</h2>`;
+  if(!list.length)return h+'<p class="small">還沒有飯局，按上面的「新增飯局」或「用這些人排成一桌」開始。</p>';
   return h+list.map(t=>`<div class="card">
     <b>${esc(fmtDay(t.date))} ${esc(t.start)}–${esc(t.end)}</b><span class="tag tb">${esc(t.status)}</span>
     <div>${esc([t.city,t.place].filter(Boolean).join('　'))||'<span class="small">還沒填地點</span>'}</div>
@@ -312,10 +350,10 @@ function availOf(r,date,s0,e0){
   });
   return best;
 }
-function openTable(id){
+function openTable(id,pre){
   const t=id?D.tables.find(x=>x.id===id):null;if(id&&!t)return;
-  TB={id:t?t.id:'',members:t?t.members.slice():[]};
-  const v=t||{date:'',start:'12:00',end:'14:00',city:'',place:'',note:'',showMates:0};
+  TB={id:t?t.id:'',members:t?t.members.slice():((pre&&pre.members)||[]).slice()};
+  const v=Object.assign({date:'',start:'12:00',end:'14:00',city:'',place:'',note:'',showMates:0},t||pre||{});
   $('#box').innerHTML=`<h2 style="margin-top:0">${t?'編輯飯局':'新增飯局'}</h2>
   <label>日期</label><input type="date" id="tbd" value="${esc(v.date)}">
   <div class="row"><div><label>開始</label><input type="time" id="tbs" value="${esc(v.start)}"></div><div><label>結束</label><input type="time" id="tbe" value="${esc(v.end)}"></div></div>
@@ -452,6 +490,9 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='del')delRow(b.dataset.id,false);
   if(a==='newtb')openTable('');
+  if(a==='sugtb'){const x=SG[+b.dataset.i];if(x){const cc={};x.m.forEach(r=>cc[r.city]=(cc[r.city]||0)+1);
+    const city=Object.keys(cc).sort((p,q)=>cc[q]-cc[p])[0]||'';
+    openTable('',{date:x.d,start:x.s,end:x.e,city:city,members:x.m.slice(0,6).map(r=>r.id)})}}
   if(a==='notifytb')openTbConfirm(b.dataset.id);
   if(a==='copy'){const ta=$('#cp'+b.dataset.i);ta.select();try{document.execCommand('copy');toast('已複製')}catch(e){}}
   if(a==='edittb')openTable(b.dataset.id);
