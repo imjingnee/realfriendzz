@@ -14,7 +14,7 @@ const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
-const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者'];
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼'];
 const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
 const TABLE_MAX = 6;
 const TZ = 'Asia/Kuala_Lumpur';
@@ -179,6 +179,7 @@ function notify_(r) {
 
 /* ---------- 後台頁面 ---------- */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.t) return json_(publicTable_(e.parameter.t));
   if (e && e.parameter && e.parameter.key === ADMIN_KEY && ADMIN_KEY !== '請改成你自己的密碼') {
     const t = HtmlService.createTemplateFromFile('Admin');
     t.key = ADMIN_KEY;
@@ -294,7 +295,7 @@ function notifyTable(key, id, o) {
     else manual.push({ name: r.name, ig: r.ig, text: text });
   });
   const s = tableSheet_();
-  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp]]);
+  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_()]]);
   return { ok: true, mailed: mailed, manual: manual, tables: allTables_() };
 }
 
@@ -376,7 +377,7 @@ function tableObj_(r, no) {
     city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
     members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
     status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
-    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || '')
+    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || '')
   };
 }
 function allTables_() {
@@ -411,11 +412,31 @@ function saveTable(key, t) {
   const row = [
     old ? old.id : Utilities.getUuid().slice(0, 8), t.date, t.start, t.end,
     safe_(t.city, 40), safe_(t.place, 80), members.join(','), t.showMates ? 1 : 0,
-    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), old ? old.mapUrl : '', old ? old.comp : ''
+    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), safeLink_(t.mapUrl), old ? old.comp : '', (old && old.token) || newToken_()
   ];
   if (old) s.getRange(old.row, 1, 1, THEAD.length).setValues([row]);
   else s.appendRow(row);
   return { tables: allTables_() };
+}
+// 專屬連結碼：32 位隨機字串，連結本身就是憑證（猜不到）
+function newToken_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40);
+}
+/** 朋友打開專屬連結時看到的資料：只有日期時間地點，預設不含任何人的名字 */
+function publicTable_(token) {
+  token = String(token || '');
+  if (token.length < 30) return { ok: false, error: 'notfound' };
+  const t = allTables_().filter(x => x.token === token)[0];
+  if (!t) return { ok: false, error: 'notfound' };
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r.name);
+  const names = t.members.map(m => rows[m]).filter(Boolean);
+  const extra = t.comp.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+  return { ok: true, data: {
+    date: t.date, start: t.start, end: t.end, place: t.place, city: t.city, mapUrl: t.mapUrl, note: t.note,
+    ready: !!(t.date && t.start && t.end && t.place),
+    count: names.length + extra.length,
+    mates: t.showMates ? names.concat(extra) : null
+  } };
 }
 function deleteTable(key, id) {
   auth_(key);

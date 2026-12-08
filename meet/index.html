@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見面確認</title>
+<style>
+:root{--bg:#F6ECD2;--panel:#ECD9B4;--ink:#3A2A18;--sub:#6B5638;--line:#A8895A;--accent:#9A4B1F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:480px;margin:0 auto;padding:20px 16px}
+h1{font-size:1.4rem;margin:.3em 0 .6em}
+.card{background:#fff8;border:2px solid var(--line);border-radius:12px;padding:14px 16px}
+.row{display:flex;gap:10px;margin:6px 0}.row b{min-width:3.2em;color:var(--sub);font-weight:700}
+.btn{display:inline-block;font:inherit;border:2px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 16px;margin:6px 8px 0 0;cursor:pointer;text-decoration:none}
+.btn.alt{background:var(--panel);color:var(--ink)}
+.small{font-size:.85rem;color:var(--sub)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>見面確認</h1>
+  <div id="v"><p class="small">載入中…</p></div>
+</div>
+<script>
+(function(){
+const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
+const WD=['日','一','二','三','四','五','六'];
+const v=document.getElementById('v');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isHttp=u=>/^https?:\/\/[^\s]+$/i.test(String(u||''));
+function say(t){v.innerHTML='<div class="card"><p>'+esc(t)+'</p></div>'}
+function dayLabel(ds){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ds||'');if(!m)return ds||'';const d=new Date(+m[1],+m[2]-1,+m[3]);return +m[2]+'/'+ +m[3]+'（'+WD[d.getDay()]+'）'}
+const utc=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+function show(d){
+  if(!d.ready){say('時間和地點還在確認中，確定後請重新整理這個頁面，或晚點再回來看看。');return}
+  const s=new Date(d.date+'T'+d.start+':00+08:00'),e=new Date(d.date+'T'+d.end+':00+08:00');
+  const detail=[d.note&&('備註：'+d.note),isHttp(d.mapUrl)&&('地圖：'+d.mapUrl)].filter(Boolean).join('\n');
+  const gcal='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('我們見面！')+'&dates='+utc(s)+'/'+utc(e)+'&location='+encodeURIComponent(d.place)+'&details='+encodeURIComponent(detail);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//meeting-invite//ZH','BEGIN:VEVENT','UID:'+utc(s)+'@meeting-invite','DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(s),'DTEND:'+utc(e),'SUMMARY:我們見面！','LOCATION:'+String(d.place).replace(/([,;])/g,'\\$1'),'DESCRIPTION:'+detail.replace(/\n/g,'\\n').replace(/([,;])/g,'\\$1'),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const mates=d.mates&&d.mates.length?'同行者：'+d.mates.map(esc).join('、'):('共 '+d.count+' 位朋友');
+  v.innerHTML='<div class="card">'+
+    '<div class="row"><b>日期</b><span>'+esc(dayLabel(d.date))+'</span></div>'+
+    '<div class="row"><b>時間</b><span>'+esc(d.start)+'–'+esc(d.end)+'</span></div>'+
+    '<div class="row"><b>地點</b><span>'+esc(d.place)+'</span></div>'+
+    (isHttp(d.mapUrl)?'<div class="row"><b>地圖</b><span><a href="'+esc(d.mapUrl)+'" target="_blank" rel="noopener">打開地圖</a></span></div>':'')+
+    (d.count?'<div class="row"><b>人數</b><span>'+mates+'</span></div>':'')+
+    (d.note?'<div class="row"><b>備註</b><span>'+esc(d.note)+'</span></div>':'')+
+    '</div><p><a class="btn" href="'+esc(gcal)+'" target="_blank" rel="noopener">📅 加入我的 Google 日曆</a>'+
+    '<a class="btn alt" download="meeting.ics" href="data:text/calendar;charset=utf-8,'+encodeURIComponent(ics)+'">下載 .ics（Apple、Outlook）</a></p>';
+}
+const t=new URLSearchParams(location.search).get('t');
+if(!t){say('這個連結不完整，請跟邀請你的人再要一次連結。')}
+else fetch(API+'?t='+encodeURIComponent(t)).then(r=>r.json()).then(j=>{if(j&&j.ok)show(j.data);else say('找不到這個連結，請跟邀請你的人確認。')}).catch(()=>say('載入失敗，請稍後再試。'));
+})();
+</script>
+</body>
+</html>

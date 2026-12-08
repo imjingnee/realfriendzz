@@ -331,8 +331,9 @@ function viewTables(){
     <div>${esc([t.city,t.place].filter(Boolean).join('　'))||'<span class="small">還沒填地點</span>'}</div>
     <div>${t.members.length?t.members.map((id,i)=>`<span class="chip">${esc(memNames(t)[i])}<button class="x" data-act="rmmem" data-id="${esc(t.id)}" data-m="${esc(id)}" aria-label="移出這桌">×</button></span>`).join(''):'<span class="small">還沒有人</span>'} <span class="small">（${t.members.length}/6）</span></div>
     ${t.note?`<div class="small">備註：${esc(t.note)}</div>`:''}
-    <div class="small">通知時${t.showMates?'會':'不會'}顯示同桌的人</div>
-    <button class="btn sm pri" data-act="notifytb" data-id="${esc(t.id)}">${t.status==='已通知'?'重新通知':'確認並通知'}</button> <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
+    <div class="small">專屬連結頁${t.showMates?'會':'不會'}顯示同桌的人</div>
+    <div class="small">${t.token?'專屬連結已建立':'還沒有專屬連結，按「複製專屬連結」會自動建立'}</div>
+    <button class="btn sm pri" data-act="notifytb" data-id="${esc(t.id)}">${t.status==='已通知'?'重新通知':'確認並通知'}</button> <button class="btn sm" data-act="linktb" data-id="${esc(t.id)}">複製專屬連結</button> <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
 }
 function overlap(d1,s1,e1,d2,s2,e2){return d1===d2&&tmin(s1)<tmin(e2)&&tmin(s2)<tmin(e1)}
 function availOf(r,date,s0,e0){
@@ -358,7 +359,8 @@ function openTable(id,pre){
   <label>日期</label><input type="date" id="tbd" value="${esc(v.date)}">
   <div class="row"><div><label>開始</label><input type="time" id="tbs" value="${esc(v.start)}"></div><div><label>結束</label><input type="time" id="tbe" value="${esc(v.end)}"></div></div>
   <div class="row"><div><label>城市</label><input id="tbc" value="${esc(v.city)}"></div><div><label>地點</label><input id="tbp" value="${esc(v.place)}" placeholder="餐廳名稱"></div></div>
-  <label>備註（只有你看得到）</label><input id="tbn" value="${esc(v.note)}">
+  <label>地圖連結（選填，專屬連結頁會顯示）</label><input id="tbu" type="url" inputmode="url" value="${esc(v.mapUrl||'')}">
+  <label>備註（會顯示在專屬連結頁）</label><input id="tbn" value="${esc(v.note)}">
   <label><input type="checkbox" id="tbm" ${v.showMates?'checked':''}> 通知時讓同桌的人看到彼此的名字（預設不顯示）</label>
   <label>選這桌的人 <span class="small" id="tbcount"></span></label>
   <div class="cands" id="cands"></div>
@@ -388,8 +390,9 @@ function renderCand(){
       <label for="cb_${esc(r.id)}"><b>${esc(r.name)}</b>　<span class="small">${esc(r.city)}</span><br>${tags.join('　')}</label></div>`}).join('')||'<p class="small">還沒有人回覆。</p>';
 }
 async function saveTb(){
-  const t={id:TB.id,date:$('#tbd').value,start:$('#tbs').value,end:$('#tbe').value,city:$('#tbc').value,place:$('#tbp').value,note:$('#tbn').value,showMates:$('#tbm').checked?1:0,members:TB.members.slice()};
+  const t={id:TB.id,date:$('#tbd').value,start:$('#tbs').value,end:$('#tbe').value,city:$('#tbc').value,place:$('#tbp').value,note:$('#tbn').value,mapUrl:$('#tbu').value.trim(),showMates:$('#tbm').checked?1:0,members:TB.members.slice()};
   if(!t.date||!t.start||!t.end){$('#tberr').textContent='請填日期和時間';return}
+  if(t.mapUrl&&!isHttp(t.mapUrl)){$('#tberr').textContent='地圖連結要是 http 或 https 開頭的網址';return}
   $('#tbok').disabled=true;$('#tberr').textContent='處理中…';
   try{const res=await call('saveTable',t);D.tables=res.tables;closeBook();render();toast('飯局已儲存')}
   catch(e){$('#tberr').textContent='失敗：'+e.message;$('#tbok').disabled=false}
@@ -398,6 +401,15 @@ async function delTb(id){
   const t=D.tables.find(x=>x.id===id);if(!t)return;
   if(!confirm('確定要刪除 '+fmtDay(t.date)+' '+t.start+' 這桌飯局嗎？（朋友的回覆不會被刪）'))return;
   try{const res=await call('deleteTable',id);D.tables=res.tables;render();toast('已刪除飯局')}catch(err){toast('失敗：'+err.message)}
+}
+const MEET=('https:'+SL+SL+'imjingnee.github.io'+SL+'realfriendzz'+SL+'meet'+SL+'?t=');
+function copyText(t){const x=document.createElement('textarea');x.value=t;x.style.position='fixed';x.style.opacity='0';document.body.appendChild(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}x.remove();return ok}
+async function linkTb(id){
+  let t=D.tables.find(x=>x.id===id);if(!t)return;
+  if(!t.token){try{const res=await call('saveTable',t);D.tables=res.tables;t=D.tables.find(x=>x.id===id)}catch(err){toast('失敗：'+err.message);return}}
+  if(!t.token){toast('還沒有連結碼，請到 Apps Script 重新貼上 Code.gs 並執行 setup');return}
+  const url=MEET+t.token;
+  if(copyText(url))toast('已複製這桌的專屬連結，貼給同桌的每個人就好');else window.prompt('請手動複製這個連結',url);
 }
 async function rmMember(id,m){
   const t=D.tables.find(x=>x.id===id);if(!t)return;
@@ -494,6 +506,7 @@ document.addEventListener('click',async e=>{
     const city=Object.keys(cc).sort((p,q)=>cc[q]-cc[p])[0]||'';
     openTable('',{date:x.d,start:x.s,end:x.e,city:city,members:x.m.slice(0,6).map(r=>r.id)})}}
   if(a==='notifytb')openTbConfirm(b.dataset.id);
+  if(a==='linktb')linkTb(b.dataset.id);
   if(a==='copy'){const ta=$('#cp'+b.dataset.i);ta.select();try{document.execCommand('copy');toast('已複製')}catch(e){}}
   if(a==='edittb')openTable(b.dataset.id);
   if(a==='deltb')delTb(b.dataset.id);
