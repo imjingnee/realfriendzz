@@ -10,8 +10,13 @@ const ADMIN_KEY = '請改成你自己的密碼';
 const SHEET_REPLY = '回覆';
 const SHEET_ROSTER = '名單';
 const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見面方式', '想邀請', 'Email', 'IG',
-  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色'];
+  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結', '確認備註', '同行者'];
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
+// 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
+const SHEET_TABLE = '飯局';
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼', '出席'];
+const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
+const TABLE_MAX = 6;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -63,11 +68,12 @@ function rowObj_(r, rowNo) {
     confDate: fmtDate_(r[COL['確認日期']]),
     confTime: isDate_(r[COL['確認時間']]) ? Utilities.formatDate(r[COL['確認時間']], TZ, 'HH:mm') : String(r[COL['確認時間']] || ''),
     confCity: String(r[COL['確認城市']] || ''), eventId: String(r[COL.EventId] || ''),
-    hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
+    confUrl: String(r[COL['餐廳連結']] || ''), confNote: String(r[COL['確認備註']] || ''), confComp: String(r[COL['同行者']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
   };
 }
 function allRows_() {
   const s = sheet_(SHEET_REPLY, HEAD);
+  if (s.getMaxColumns() < HEAD.length) s.insertColumnsAfter(s.getMaxColumns(), HEAD.length - s.getMaxColumns()); // 舊試算表補欄位
   const n = s.getLastRow() - 1;
   if (n < 1) return [];
   return s.getRange(2, 1, n, HEAD.length).getValues().map((r, i) => rowObj_(r, i + 2));
@@ -89,6 +95,7 @@ function setup() {
   const rs = sheet_(SHEET_REPLY, HEAD);
   rs.getRange(1, 1, 1, HEAD.length).setValues([HEAD]); // 補上新欄位的標題
   sheet_(SHEET_ROSTER, ['暱稱（把你要邀請的朋友一個一個填在這一欄）']);
+  tableSheet_();
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -99,6 +106,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (d.action === 'rsvp') return json_(rsvp_(d));
     if (d.action) return adminApi_(d);
     const name = safe_(d.name, 40);
     if (!name) return json_({ ok: false, error: 'name' });
@@ -140,8 +148,12 @@ function adminApi_(d) {
       case 'adminData': data = adminData(d.key); break;
       case 'saveRoster': data = saveRoster(d.key, d.names || []); break;
       case 'confirmBooking': data = confirmBooking(d.key, d.id, d.o || {}); break;
+      case 'notifyTable': data = notifyTable(d.key, d.id, d.o || {}); break;
       case 'cancelBooking': data = cancelBooking(d.key, d.id); break;
       case 'deleteRow': data = deleteRow(d.key, d.id); break;
+      case 'listTables': data = listTables(d.key); break;
+      case 'saveTable': data = saveTable(d.key, d.t || {}); break;
+      case 'deleteTable': data = deleteTable(d.key, d.id); break;
       default: throw new Error('不支援的操作');
     }
     return json_({ ok: true, data: data });
@@ -168,6 +180,7 @@ function notify_(r) {
 
 /* ---------- 後台頁面 ---------- */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.t) return json_(publicTable_(e.parameter.t));
   if (e && e.parameter && e.parameter.key === ADMIN_KEY && ADMIN_KEY !== '請改成你自己的密碼') {
     const t = HtmlService.createTemplateFromFile('Admin');
     t.key = ADMIN_KEY;
@@ -179,7 +192,7 @@ function doGet(e) {
 
 function adminData(key) {
   auth_(key);
-  return { rows: allRows_(), roster: rosterNames_(), missing: missing_() };
+  return { rows: allRows_(), roster: rosterNames_(), missing: missing_(), tables: allTables_() };
 }
 
 function saveRoster(key, names) {
@@ -199,37 +212,96 @@ function findRow_(id) {
   throw new Error('找不到這筆回覆');
 }
 
-/** o = {date:'2026-12-11', start:'12:00', end:'14:00', city, force, sendMail, subject, body} */
-function confirmBooking(key, id, o) {
-  auth_(key);
+/** o = {date:'2026-12-11', start:'12:00', end:'14:00', place, mapUrl, note, force}  地點必填；信件用固定格式 */
+const WD_ = ['日', '一', '二', '三', '四', '五', '六'];
+function dayLabel_(ds) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds);
+  if (!m) return ds;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number(m[2]) + '/' + Number(m[3]) + '（' + WD_[d.getDay()] + '）';
+}
+function confirmText_(o, extra) {
+  const lines = ['【見面確認】', '日期：' + dayLabel_(o.date), '時間：' + o.start + '–' + o.end, '地點：' + o.place];
+  if (o.mapUrl) lines.push('地圖：' + o.mapUrl);
+  if (extra) lines.push(extra);
+  if (o.note) lines.push('備註：' + o.note);
+  return lines.join('\n');
+}
+function cleanConfirm_(o) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !/^\d{2}:\d{2}$/.test(o.start) || !/^\d{2}:\d{2}$/.test(o.end))
     throw new Error('日期或時間格式不對');
+  const c = { date: o.date, start: o.start, end: o.end, place: safe_(o.place, 80), mapUrl: safeLink_(o.mapUrl), note: safe_(o.note, 100), comp: safe_(o.companions, 100) };
+  if (!c.place) throw new Error('請填地點');
+  if (String(o.mapUrl || '').trim() && !c.mapUrl) throw new Error('地圖連結要是 http 或 https 開頭的網址');
+  c.s = new Date(c.date + 'T' + c.start + ':00+08:00');
+  c.e = new Date(c.date + 'T' + c.end + ':00+08:00');
+  if (!(c.e > c.s)) throw new Error('結束時間要比開始時間晚');
+  return c;
+}
+function calDesc_(c, more) {
+  return [c.note && ('備註：' + c.note), c.mapUrl && ('地圖：' + c.mapUrl)].concat(more || []).filter(Boolean).join('\n');
+}
+function confirmBooking(key, id, o) {
+  auth_(key);
+  const c = cleanConfirm_(o);
   const f = findRow_(id);
   const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
-  const start = new Date(o.date + 'T' + o.start + ':00+08:00');
-  const end = new Date(o.date + 'T' + o.end + ':00+08:00');
-  if (!(end > start)) throw new Error('結束時間要比開始時間晚');
   const cal = CalendarApp.getDefaultCalendar();
   if (!o.force) {
-    const clash = cal.getEvents(start, end).filter(ev => ev.getId() !== r.eventId).map(ev => ev.getTitle());
+    const clash = cal.getEvents(c.s, c.e).filter(ev => ev.getId() !== r.eventId).map(ev => ev.getTitle());
     if (clash.length) return { conflict: clash };
   }
   if (r.eventId) { try { const old = cal.getEventById(r.eventId); if (old) old.deleteEvent(); } catch (e) {} }
-  const ev = cal.createEvent('見面：' + r.name, start, end, {
-    location: o.city || r.city,
-    description: ['關係：' + r.relation, '見面方式：' + r.format, r.invitees && ('想邀請：' + r.invitees),
-      r.email && ('Email：' + r.email), r.ig && ('IG：' + r.ig)].filter(Boolean).join('\n')
+  const ev = cal.createEvent('見面：' + r.name, c.s, c.e, {
+    location: c.place,
+    description: calDesc_(c, ['關係：' + r.relation, r.email && ('Email：' + r.email), r.ig && ('IG：' + r.ig)])
   });
-  f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['已確認', o.date, o.start + '–' + o.end, ev.getId(), safe_(o.city, 40)]]);
+  f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['已確認', c.date, c.start + '–' + c.end, ev.getId(), c.place]]);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 3).setValues([[c.mapUrl, c.note, c.comp]]);
+  const text = confirmText_(c, c.comp ? '同行者：' + c.comp : '');
   let mailed = false;
-  if (o.sendMail && r.email) {
-    sendConfirm_(r, o, start, end, ev.getId());
-    mailed = true;
-  }
-  return { ok: true, mailed: mailed, rows: allRows_() };
+  if (r.email) { sendConfirm_(r.email, c, text, ev.getId()); mailed = true; }
+  return { ok: true, mailed: mailed, text: text, rows: allRows_() };
 }
 
-/* ---------- 確認信：附「加入 Google 日曆」按鈕與 .ics 附件 ---------- */
+/** 飯局一次通知：每桌建一個日曆活動，有 Email 的人各寄一封，沒有的回傳文字讓你自己傳 */
+function sameTime_(t, c) { return t.date === c.date && t.start === c.start && t.end === c.end; }
+function notifyTable(key, id, o) {
+  auth_(key);
+  const c = cleanConfirm_(o);
+  const t = allTables_().filter(x => x.id === String(id))[0];
+  if (!t) throw new Error('找不到這個飯局');
+  if (!t.members.length) throw new Error('這桌還沒有人');
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r);
+  const mem = t.members.map(m => rows[m]).filter(Boolean);
+  if (!mem.length) throw new Error('這桌的人都已被刪除');
+  const clash = allTables_().filter(x => x.id !== t.id && x.date === c.date && toMin_(x.start) < toMin_(c.end) && toMin_(c.start) < toMin_(x.end) && x.members.some(m => t.members.indexOf(m) >= 0));
+  if (clash.length) throw new Error('有人已經被排進同時段的另一桌了');
+  const cal = CalendarApp.getDefaultCalendar();
+  if (!o.force) {
+    const cl = cal.getEvents(c.s, c.e).filter(ev => ev.getId() !== t.eventId).map(ev => ev.getTitle());
+    if (cl.length) return { conflict: cl };
+  }
+  if (t.eventId) { try { const old = cal.getEventById(t.eventId); if (old) old.deleteEvent(); } catch (e) {} }
+  const ev = cal.createEvent('見面：飯局（' + mem.length + ' 位）', c.s, c.e, {
+    location: c.place, description: calDesc_(c, ['成員：' + mem.map(r => r.name).join('、')])
+  });
+  const show = o.showMates ? 1 : 0;
+  const extraNames = c.comp.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+  let mailed = 0; const manual = [];
+  mem.forEach(r => {
+    const others = mem.filter(x => x.id !== r.id).map(x => x.name).concat(extraNames);
+    const extra = show ? (others.length ? '同行者：' + others.join('、') : '') : '共 ' + (mem.length + extraNames.length) + ' 位朋友';
+    const text = confirmText_(c, extra);
+    if (r.email) { sendConfirm_(r.email, c, text, ev.getId()); mailed++; }
+    else manual.push({ name: r.name, ig: r.ig, text: text });
+  });
+  const s = tableSheet_();
+  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_(), JSON.stringify(sameTime_(t, c) ? t.rsvp : {})]]);
+  return { ok: true, mailed: mailed, manual: manual, tables: allTables_() };
+}
+
+/* ---------- 確認信：固定格式，附「加入 Google 日曆」按鈕與 .ics 附件 ---------- */
 function utc_(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
 function htmlEsc_(t) { return String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function icsEsc_(t) { return String(t || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1'); }
@@ -244,19 +316,18 @@ function icsBlob_(uid, title, start, end, place, detail) {
     'SUMMARY:' + icsEsc_(title), 'LOCATION:' + icsEsc_(place), 'DESCRIPTION:' + icsEsc_(detail), 'END:VEVENT', 'END:VCALENDAR'];
   return Utilities.newBlob(lines.join('\r\n'), 'text/calendar', 'meeting.ics');
 }
-function sendConfirm_(r, o, start, end, uid) {
+function sendConfirm_(to, c, text, uid) {
   const title = '我們見面！';
-  const place = safe_(o.city, 40) || r.city;
-  const text = String(o.body || '').slice(0, 3000);
-  const link = gcalUrl_(title, start, end, place, text);
+  const detail = calDesc_(c);
+  const link = gcalUrl_(title, c.s, c.e, c.place, detail);
   const html = '<div style="font-family:sans-serif;line-height:1.7;color:#3A2A18">' +
     htmlEsc_(text).replace(/\n/g, '<br>') +
     '<p style="margin:20px 0"><a href="' + htmlEsc_(link) + '" style="background:#3A2A18;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block">📅 加入我的 Google 行事曆</a></p>' +
     '<p style="font-size:13px;color:#6B5638">用 Apple、Outlook 等其他行事曆的話，請開啟附件 meeting.ics。</p></div>';
   MailApp.sendEmail({
-    to: r.email, subject: safe_(o.subject, 100) || '我們確定見面囉！',
-    body: text + '\n\n加入 Google 行事曆：' + link,
-    htmlBody: html, attachments: [icsBlob_(uid, title, start, end, place, text)]
+    to: to, subject: '【見面確認】' + dayLabel_(c.date),
+    body: text + '\n\n加入 Google 日曆：' + link,
+    htmlBody: html, attachments: [icsBlob_(uid, title, c.s, c.e, c.place, detail)]
   });
 }
 
@@ -266,6 +337,7 @@ function cancelBooking(key, id) {
   const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
   if (r.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(r.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
   f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['待安排', '', '', '', '']]);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 3).setValues([['', '', '']]);
   return { rows: allRows_() };
 }
 
@@ -279,8 +351,135 @@ function deleteRow(key, id) {
     const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
     if (r.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(r.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
     f.s.deleteRow(f.no);
-    return { rows: allRows_(), roster: rosterNames_(), missing: missing_() };
+    dropMember_(r.id);
+    return { rows: allRows_(), roster: rosterNames_(), missing: missing_(), tables: allTables_() };
   } finally {
     try { lock.releaseLock(); } catch (e2) {}
   }
+}
+
+
+/* ---------- 飯局（分桌）：目前只存資料，還不寄信、不建日曆活動 ---------- */
+function tableSheet_() {
+  const s = sheet_(SHEET_TABLE, THEAD);
+  // 日期與時間欄位一律當純文字，避免試算表自動轉成日期格式（只在還沒設定時做一次）
+  if (s.getMaxColumns() < THEAD.length) s.insertColumnsAfter(s.getMaxColumns(), THEAD.length - s.getMaxColumns()); // 舊試算表補欄位
+  if (s.getRange(1, THEAD.length).getValue() !== THEAD[THEAD.length - 1]) s.getRange(1, 1, 1, THEAD.length).setValues([THEAD]);
+  if (s.getRange(2, TCOL['日期'] + 1).getNumberFormat() !== '@') s.getRange(2, TCOL['日期'] + 1, MAX_ROWS, 3).setNumberFormat('@');
+  return s;
+}
+function timeStr_(v) {
+  return isDate_(v) ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || '');
+}
+function tableObj_(r, no) {
+  const mem = String(r[TCOL['成員']] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return {
+    row: no, id: String(r[TCOL['飯局ID']]), date: fmtDate_(r[TCOL['日期']]),
+    start: timeStr_(r[TCOL['開始']]), end: timeStr_(r[TCOL['結束']]),
+    city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
+    members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
+    status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
+    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || ''), rsvp: parseJson_(r[TCOL['出席']])
+  };
+}
+function parseJson_(v) {
+  try { const o = JSON.parse(String(v || '{}')); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+}
+function allTables_() {
+  const s = tableSheet_();
+  const n = s.getLastRow() - 1;
+  if (n < 1) return [];
+  return s.getRange(2, 1, n, THEAD.length).getValues().map((r, i) => tableObj_(r, i + 2)).filter(t => t.id);
+}
+function listTables(key) {
+  auth_(key);
+  return { tables: allTables_() };
+}
+function toMin_(t) { const m = /^(\d{2}):(\d{2})$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; }
+
+/** t = {id?, date, start, end, city, place, members:[回覆ID], showMates, note}；沒有 id 就是新增 */
+function saveTable(key, t) {
+  auth_(key);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '') || !/^\d{2}:\d{2}$/.test(t.start || '') || !/^\d{2}:\d{2}$/.test(t.end || ''))
+    throw new Error('日期或時間格式不對');
+  if (toMin_(t.end) <= toMin_(t.start)) throw new Error('結束時間要比開始時間晚');
+  const ids = {}; allRows_().forEach(r => ids[r.id] = r.name);
+  const seen = {}; const members = [];
+  (Array.isArray(t.members) ? t.members : []).forEach(m => { m = String(m); if (ids[m] && !seen[m]) { seen[m] = 1; members.push(m); } });
+  if (members.length > TABLE_MAX) throw new Error('同一桌最多 ' + TABLE_MAX + ' 位');
+  const others = allTables_().filter(x => x.id !== t.id && x.date === t.date && toMin_(x.start) < toMin_(t.end) && toMin_(t.start) < toMin_(x.end));
+  const clash = [];
+  others.forEach(x => x.members.forEach(m => { if (seen[m] && clash.indexOf(ids[m]) < 0) clash.push(ids[m]); }));
+  if (clash.length) throw new Error(clash.join('、') + ' 已經被排進同時段的另一桌了');
+  const s = tableSheet_();
+  const old = t.id ? allTables_().filter(x => x.id === t.id)[0] : null;
+  if (t.id && !old) throw new Error('找不到這個飯局');
+  const row = [
+    old ? old.id : Utilities.getUuid().slice(0, 8), t.date, t.start, t.end,
+    safe_(t.city, 40), safe_(t.place, 80), members.join(','), t.showMates ? 1 : 0,
+    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), safeLink_(t.mapUrl), old ? old.comp : '', (old && old.token) || newToken_(),
+    JSON.stringify(old && old.date === t.date && old.start === t.start && old.end === t.end ? old.rsvp : {}) // 改了日期時間就清掉大家的回覆
+  ];
+  if (old) s.getRange(old.row, 1, 1, THEAD.length).setValues([row]);
+  else s.appendRow(row);
+  return { tables: allTables_() };
+}
+// 專屬連結碼：32 位隨機字串，連結本身就是憑證（猜不到）
+function newToken_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40);
+}
+/** 朋友打開專屬連結時看到的資料：只有日期時間地點，預設不含任何人的名字 */
+function publicTable_(token) {
+  token = String(token || '');
+  if (token.length < 30) return { ok: false, error: 'notfound' };
+  const t = allTables_().filter(x => x.token === token)[0];
+  if (!t) return { ok: false, error: 'notfound' };
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r.name);
+  const names = t.members.map(m => rows[m]).filter(Boolean);
+  const extra = t.comp.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+  return { ok: true, data: {
+    date: t.date, start: t.start, end: t.end, place: t.place, city: t.city, mapUrl: t.mapUrl, note: t.note,
+    ready: !!(t.date && t.start && t.end && t.place),
+    count: names.length + extra.length,
+    mates: t.showMates ? names.concat(extra) : null
+  } };
+}
+/** 朋友在專屬連結頁按「我會到／我臨時不行」。靠暱稱對到這桌的成員；只回傳成功與否，不透露其他人 */
+function rsvp_(d) {
+  const token = String(d.t || '');
+  if (token.length < 30) return { ok: false, error: 'notfound' };
+  const ans = d.answer === 'yes' ? 'yes' : d.answer === 'no' ? 'no' : '';
+  if (!ans) return { ok: false, error: 'bad' };
+  const nm = norm_(safe_(d.name, 40));
+  if (!nm) return { ok: false, error: 'noname' };
+  const t = allTables_().filter(x => x.token === token)[0];
+  if (!t) return { ok: false, error: 'notfound' };
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r.name);
+  const hit = t.members.filter(m => rows[m] && norm_(rows[m]) === nm);
+  if (hit.length !== 1) return { ok: false, error: 'nomatch' };
+  t.rsvp[hit[0]] = { a: ans, at: Date.now() };
+  tableSheet_().getRange(t.row, TCOL['出席'] + 1).setValue(JSON.stringify(t.rsvp));
+  if (ans === 'no') {
+    try {
+      MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '【飯局】' + rows[hit[0]] + ' 臨時不行',
+        rows[hit[0]] + ' 在專屬連結回覆「我臨時不行」。\n飯局：' + dayLabel_(t.date) + ' ' + t.start + '–' + t.end + ' ' + t.place + '\n\n後台：' + adminUrl_());
+    } catch (e) { console.error(e); }
+  }
+  return { ok: true, answer: ans };
+}
+function deleteTable(key, id) {
+  auth_(key);
+  const t = allTables_().filter(x => x.id === String(id))[0];
+  if (!t) throw new Error('找不到這個飯局');
+  if (t.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(t.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
+  tableSheet_().deleteRow(t.row);
+  return { tables: allTables_() };
+}
+// 刪掉某人的回覆時，一併把他從各桌拿掉
+function dropMember_(rid) {
+  const s = tableSheet_();
+  allTables_().forEach(t => {
+    if (t.members.indexOf(rid) < 0) return;
+    s.getRange(t.row, TCOL['成員'] + 1).setValue(t.members.filter(m => m !== rid).join(','));
+  });
 }
