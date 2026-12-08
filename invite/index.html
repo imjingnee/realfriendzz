@@ -93,6 +93,11 @@ textarea{resize:vertical;line-height:1.6}
 .card .tg{font-size:.84rem;color:var(--sub)}
 .card .ln{margin:10px 0 0;font-size:1rem}
 .card .qt{margin:8px 0 0;font-family:var(--serif);font-size:1.02rem;color:var(--accent);line-height:1.6}
+.card .story{margin:12px 0 0;text-align:left}
+.card .story summary{cursor:pointer;list-style:none;text-align:center;font:inherit;font-size:.9rem;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 3px 0 var(--shade)}
+.card .story summary::-webkit-details-marker{display:none}
+.card .story[open] summary{transform:translateY(2px);box-shadow:0 1px 0 var(--shade)}
+.card .story p{margin:10px 2px 0;font-size:.92rem;line-height:1.7}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;text-align:left;margin-top:16px;padding-top:14px;border-top:2px dashed var(--line);font-size:.9rem}
 .kv dt{color:var(--sub)}.kv dd{margin:0}
 .note{font-size:.84rem;color:var(--sub);border-top:2px solid var(--line);margin-top:22px;padding-top:12px}
@@ -338,6 +343,7 @@ function rApply(rows,a){
   if(a==='ruff'){set(6,"..WWWWWWWW..");}
   if(a==='bottle'){set(7,".CCCCXXCCCCo");set(8,".SCCCCCCCCoo");set(4,"..SSSSSSSS..");}
   if(a==='tie'){set(7,".CCCCCXCCCC.");}
+  if(a==='signal'){set(6,"..........FF");set(7,".CCCCXXCCCCT.".slice(0,12));set(8,".SCCCCCCCCTT");}
   if(a==='goggles'){set(2,"..HGGGGGGH..");}
   if(a==='beard'){set(4,"..SDDDDDDS..");set(5,"...DDDDDD...");set(6,"..CDDDDDDC..");}
   if(a==='mustache'){set(4,"..SSDDDDSS..");}
@@ -356,9 +362,9 @@ var CH=[
  {b:'小王子',n:'點燈人',k:'human',p:{H:'#4A3320',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#3B4A6B',c:'#2A3550',X:'#3B4A6B',P:'#2A3550',B:'#3A2A1A',L:'#7A6A50',Y:'#F2C94C'},a:'lamp',c:['spikes3','flame']},
  {b:'小王子',n:'地理學家',k:'human',p:{H:'#C9C9C9',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#5B7F5A',c:'#456345',X:'#5B7F5A',P:'#3B4A3A',B:'#3A2A1A',G:'#3A2A1A',D:'#C9C9C9',O:'#8A5A34'},a:'glassbook',c:['tall','blue']},
  {b:'小王子',n:'國王',k:'human',p:{H:'#D8D8D8',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#8A3F7A',c:'#5E2A54',X:'#F4F1E8',W:'#F4F1E8',P:'#5E2A54',B:'#3A2A1A',D:'#D8D8D8'},a:'ruffbeard',c:['tall','gold']},
- {b:'小王子',n:'愛慕虛榮的人',k:'human',p:{H:'#3A2A1A',S:'#F0C9A0',E:'#3A2A1A',M:'#C9503A',C:'#D95F8A',c:'#A8446A',X:'#F2C94C',P:'#3A2A1A',B:'#3A2A1A'},a:'plain',c:['arch','pink']},
  {b:'小王子',n:'酒鬼',k:'human',p:{H:'#7A4A2A',S:'#E8A58A',E:'#3A2A1A',M:'#8A3A30',C:'#7A6A58',c:'#5A4C3E',X:'#7A6A58',P:'#4A4036',B:'#2A2018',o:'#4D8A55'},a:'bottle',c:['band','wine']},
  {b:'小王子',n:'商人',k:'human',p:{H:'#5A4A3A',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#4A4A52',c:'#2E2E34',X:'#C9503A',P:'#2E2E34',B:'#1A1A1E'},a:'tie',c:['band','gold']},
+ {b:'小王子',n:'轉轍工',k:'human',p:{H:'#3A2A1A',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#2F6A7A',c:'#1F4552',X:'#F2C94C',P:'#1F4552',B:'#3A2A1A',F:'#C9503A',T:'#7A6A50'},a:'signal',c:['band','red']},
  {b:'小王子',n:'飛行員',k:'human',p:{H:'#8A5A34',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#8A6A44',c:'#6A4E30',X:'#E8E0C8',P:'#6A5A44',B:'#2A2018',G:'#8EC9E8'},a:'goggles',c:['double','sky']},
  {b:'小王子',n:'蛇',k:'snake',p:{g:'#E8B84A',d:'#B88A20',E:'#3A2A1A',R:'#C9503A'},c:['spikes5','emer']},
 
@@ -388,14 +394,27 @@ var CH=[
 ];
 
 
-var META={"prince": {"n": "小王子", "tag": "好奇型", "line": "我會一直問問題，想知道你從哪裡來、做過什麼。"}, "fox": {"n": "狐狸", "tag": "慢熟型", "line": "給我一點時間，熟了之後我會是最有話聊的那個。"}, "rose": {"n": "玫瑰", "tag": "氣氛型", "line": "場子越熱鬧我越自在，也很願意把自己的故事拿出來分享。"}, "lamp": {"n": "點燈人", "tag": "照顧型", "line": "我會留意誰還沒夾到菜，誰還插不上話。"}, "geo": {"n": "地理學家", "tag": "話題型", "line": "我想聽你走過的地方和做過的事，聊得越深我越開心。"}, "king": {"n": "國王", "tag": "等開場型", "line": "請你先跟我打個招呼，我會很認真地回應，其實很好相處。"}, "vain": {"n": "愛慕虛榮的人", "tag": "捧場型", "line": "我超愛熱鬧，你一鼓掌我就更有精神！"}, "drunk": {"n": "酒鬼", "tag": "搞笑型", "line": "我負責講廢話，讓大家都笑出來，不用想太多。"}, "biz": {"n": "商人", "tag": "務實型", "line": "我想認真聊聊工作和未來，也很會算大家怎麼分帳。"}, "pilot": {"n": "飛行員", "tag": "旅人型", "line": "我想聽你去過的地方，也會跟你分享我迷路的故事。"}, "snake": {"n": "蛇", "tag": "神祕型", "line": "我話不多，但一開口就會聊得很深。"}};
+var META={"sw": {"n": "轉轍工", "tag": "安排型", "line": "時間地點交給我排，讓每個人都順利到站。"}, "prince": {"n": "小王子", "tag": "好奇型", "line": "我會一直問問題，想知道你從哪裡來、做過什麼。"}, "fox": {"n": "狐狸", "tag": "慢熟型", "line": "給我一點時間，熟了之後我會是最有話聊的那個。"}, "rose": {"n": "玫瑰", "tag": "氣氛型", "line": "場子越熱鬧我越自在，也很願意把自己的故事拿出來分享。"}, "lamp": {"n": "點燈人", "tag": "照顧型", "line": "我會留意誰還沒夾到菜，誰還插不上話。"}, "geo": {"n": "地理學家", "tag": "話題型", "line": "我想聽你走過的地方和做過的事，聊得越深我越開心。"}, "king": {"n": "國王", "tag": "等開場型", "line": "請你先跟我打個招呼，我會很認真地回應，其實很好相處。"}, "drunk": {"n": "酒鬼", "tag": "搞笑型", "line": "我負責講廢話，讓大家都笑出來，不用想太多。"}, "biz": {"n": "商人", "tag": "務實型", "line": "我想認真聊聊工作和未來，也很會算大家怎麼分帳。"}, "pilot": {"n": "飛行員", "tag": "旅人型", "line": "我想聽你去過的地方，也會跟你分享我迷路的故事。"}, "snake": {"n": "蛇", "tag": "神祕型", "line": "我話不多，但一開口就會聊得很深。"}};
 function mk(c){var base=RT[c.k];if(c.a)base=rApply(base,c.a);var cr=RCR[c.c[0]],cc=RCC[c.c[1]],o='';
 function put(x,y,f){o+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+f+'"/>'}
 for(var y=0;y<cr.length;y++)for(var x=0;x<12;x++){var ch=cr[y][x];if(ch==='K')put(x,y,cc[0]);else if(ch==='k')put(x,y,cc[1]);else if(ch==='G')put(x,y,cc[2])}
 for(var y2=0;y2<base.length;y2++)for(var x2=0;x2<12;x2++){var h=base[y2][x2];if(h==='.')continue;var f=c.p[h];if(f)put(x2,y2+cr.length,f)}
 return '<svg viewBox="0 0 12 '+(cr.length+base.length)+'" shape-rendering="crispEdges" aria-hidden="true">'+o+'</svg>'}
-var QUOTES={prince:"每個人身上都藏著一顆星球，我想聽聽你那一顆長什麼樣子。",fox:"如果知道你會來，我從前一天就開始期待。",rose:"熱鬧一點也沒關係，我有很多故事想說。",lamp:"我習慣把燈點亮，讓大家都看得見彼此。",geo:"我不出門，但我最愛聽別人走過的路。",king:"歡迎覲見，請放輕鬆，這裡沒有什麼規矩。",vain:"你一鼓掌，我就閃閃發亮。",drunk:"煩惱先放一邊，笑完再說。",biz:"這頓飯很值得，我已經算過了。",pilot:"在哪裡降落不重要，重要的是降落在你面前。",snake:"安靜地坐著也很好，等你想說的時候，我都在。"};
-CH.filter(function(c){return c.b==='小王子'}).forEach(function(c){for(var k in META)if(META[k].n===c.n){ROLES[k]={n:c.n,tag:META[k].tag,line:META[k].line,quote:QUOTES[k]||'',svg:mk(c),crown:RCC[c.c[1]][3]+RCN[c.c[0]]}}});
+var STORY={
+prince:"來自一顆只比房子大一點的小星球。他離開自己照顧的花，一顆星一顆星地旅行，一路上學到：真正重要的東西，常常是眼睛看不見的。",
+fox:"小王子在地球遇到的朋友。他請小王子「馴養」他，意思是慢慢相處、花時間變熟；一旦變熟，對彼此就是世界上獨一無二的。",
+rose:"小王子星球上唯一的一朵花，有點驕傲、愛撒嬌，也有點嘴硬。小王子離開後才明白：她是他花了時間照顧的，所以對他才特別重要。",
+lamp:"住在一顆小到不行的星球，星球轉得很快，他得不停地點燈、熄燈。小王子覺得他是整本書裡唯一不會讓人覺得可笑的大人，因為他在為別人做事。",
+geo:"一位坐在書桌前、做著大部頭記錄的老先生，卻從來不離開桌子出門。他只記錄別人告訴他的事，還建議小王子下一站去地球看看。",
+king:"獨自住在一顆星球上，覺得所有人都是他的子民。他很愛下命令，但命令都很貼心，只下「合理」的，比如在太陽本來就要下山的時候，命令太陽下山。",
+drunk:"住在一顆星球上，一直喝酒。他說因為喝酒才能忘記丟臉，丟臉是因為喝酒，一個繞不出去的圈。小王子看了覺得很困惑。",
+biz:"他忙得連抬頭的時間都沒有，整天數星星，說這些星星都是他的，還要把數字寫下來鎖進抽屜。小王子問他：星星有因此變好嗎？",
+pilot:"在撒哈拉沙漠因為飛機故障迫降，遇見了小王子，也是講這個故事的人。他聽小王子講旅行和那朵花，慢慢找回了小時候看世界的眼睛。",
+snake:"住在沙漠裡的黃色小蛇，是小王子到地球後遇到的第一個人。他說話像謎語，什麼都只講一半，還說自己能把人送回他原來的地方。",
+sw:"在車站指揮火車轉軌的人。每天都有一大批旅客匆匆忙忙趕路，卻不知道自己在找什麼，只有小孩子會把鼻子貼在車窗上看著外面。"
+};
+var QUOTES={sw:"不用擔心路線，我會告訴你下一班往哪裡開。",prince:"每個人身上都藏著一顆星球，我想聽聽你那一顆長什麼樣子。",fox:"如果知道你會來，我從前一天就開始期待。",rose:"熱鬧一點也沒關係，我有很多故事想說。",lamp:"我習慣把燈點亮，讓大家都看得見彼此。",geo:"我不出門，但我最愛聽別人走過的路。",king:"歡迎覲見，請放輕鬆，這裡沒有什麼規矩。",drunk:"煩惱先放一邊，笑完再說。",biz:"這頓飯很值得，我已經算過了。",pilot:"在哪裡降落不重要，重要的是降落在你面前。",snake:"安靜地坐著也很好，等你想說的時候，我都在。"};
+CH.filter(function(c){return c.b==='小王子'}).forEach(function(c){for(var k in META)if(META[k].n===c.n){ROLES[k]={n:c.n,story:STORY[k]||'',tag:META[k].tag,line:META[k].line,quote:QUOTES[k]||'',svg:mk(c),crown:RCC[c.c[1]][3]+RCN[c.c[0]]}}});
 })();
 
 /* ===== 狀態 ===== */
@@ -467,29 +486,15 @@ function dateLabels(ui){
 }
 
 function role(){
-  const s={};Object.keys(ROLES).forEach(k=>s[k]=0);
-  const add=(k,n)=>{s[k]+=n};
-  if(A.arrive===0){add('fox',2);add('geo',1);add('snake',1)}
-  if(A.arrive===1){add('prince',1);add('rose',1);add('vain',1);add('pilot',1)}
-  if(A.arrive===2){add('fox',1);add('king',2)}
-  if(A.arrive===3){add('lamp',2);add('pilot',1)}
-  if(A.vibe===0){add('fox',1);add('geo',1);add('snake',1)}
-  if(A.vibe===1){add('rose',2);add('vain',1)}
-  if(A.vibe===2){add('prince',1);add('drunk',1)}
-  if(A.vibe===3){add('lamp',1);add('pilot',1)}
-  A.topic.forEach(i=>{
-    if(i===0)add('lamp',1);
-    if(i===1){add('pilot',1);add('prince',1)}
-    if(i===2)add('pilot',2);
-    if(i===3)add('biz',2);
-    if(i===4){add('geo',1);add('king',1)}
-    if(i===5){add('snake',1);add('rose',1)}
-    if(i===6){add('drunk',2);add('rose',1)}
-    if(i===7){add('geo',1);add('snake',1)}
-  });
-  const order=['fox','prince','rose','lamp','geo','pilot','king','snake','vain','drunk','biz'];
-  let best=order[0];order.forEach(k=>{if(s[k]>s[best])best=k});
-  return ROLES[best];
+  // 4×4 對照表：列＝見面時的我(arrive)，欄＝氣氛(vibe)；10 個角色都有機會出現
+  const T=[
+    ['geo','snake','fox','fox'],
+    ['prince','sw','biz','pilot'],
+    ['rose','king','drunk','rose'],
+    ['lamp','biz','pilot','prince']
+  ];
+  const a=A.arrive>=0&&A.arrive<4?A.arrive:3, v=A.vibe>=0&&A.vibe<4?A.vibe:3;
+  return ROLES[T[a][v]];
 }
 function msg(){
   const pick=(arr,idx)=>idx.map(i=>arr[i]).join('、');
@@ -660,10 +665,11 @@ function view(id){
     <h2>你的赴約角色</h2>
     <div class="card">
       <div class="em">${r.svg}</div>
-      <p class="small">你是我的故事裡的…</p><div class="rn">${esc(A.name.trim()||'未留暱稱')}　${r.n}</div>
+      <p class="small">你是我的故事裡的…</p><div class="rn">${r.n}</div>
       <div class="tg">${r.tag}赴約者</div>
       <p class="ln">${esc(r.line)}</p>
       ${r.quote?`<p class="qt">「${esc(r.quote)}」</p>`:''}
+      ${r.story?`<details class="story"><summary>📖 ${r.n}在《小王子》裡是誰？</summary><p>${esc(r.story)}</p></details>`:''}
       <dl class="kv">
         <dt>城市</dt><dd>${esc(cityName())}</dd>
         <dt>時間</dt><dd>${esc(dateLabels().join('；'))}</dd>
