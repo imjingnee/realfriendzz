@@ -10,7 +10,7 @@ const ADMIN_KEY = '請改成你自己的密碼';
 const SHEET_REPLY = '回覆';
 const SHEET_ROSTER = '名單';
 const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見面方式', '想邀請', 'Email', 'IG',
-  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色'];
+  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結'];
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
@@ -68,11 +68,12 @@ function rowObj_(r, rowNo) {
     confDate: fmtDate_(r[COL['確認日期']]),
     confTime: isDate_(r[COL['確認時間']]) ? Utilities.formatDate(r[COL['確認時間']], TZ, 'HH:mm') : String(r[COL['確認時間']] || ''),
     confCity: String(r[COL['確認城市']] || ''), eventId: String(r[COL.EventId] || ''),
-    hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
+    confUrl: String(r[COL['餐廳連結']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
   };
 }
 function allRows_() {
   const s = sheet_(SHEET_REPLY, HEAD);
+  if (s.getMaxColumns() < HEAD.length) s.insertColumnsAfter(s.getMaxColumns(), HEAD.length - s.getMaxColumns()); // 舊試算表補欄位
   const n = s.getLastRow() - 1;
   if (n < 1) return [];
   return s.getRange(2, 1, n, HEAD.length).getValues().map((r, i) => rowObj_(r, i + 2));
@@ -215,6 +216,7 @@ function confirmBooking(key, id, o) {
     throw new Error('日期或時間格式不對');
   const f = findRow_(id);
   const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
+  o.mapUrl = safeLink_(o.mapUrl);
   const start = new Date(o.date + 'T' + o.start + ':00+08:00');
   const end = new Date(o.date + 'T' + o.end + ':00+08:00');
   if (!(end > start)) throw new Error('結束時間要比開始時間晚');
@@ -226,10 +228,11 @@ function confirmBooking(key, id, o) {
   if (r.eventId) { try { const old = cal.getEventById(r.eventId); if (old) old.deleteEvent(); } catch (e) {} }
   const ev = cal.createEvent('見面：' + r.name, start, end, {
     location: o.city || r.city,
-    description: ['關係：' + r.relation, '見面方式：' + r.format, r.invitees && ('想邀請：' + r.invitees),
+    description: [o.mapUrl && ('餐廳連結：' + o.mapUrl), '關係：' + r.relation, '見面方式：' + r.format, r.invitees && ('想邀請：' + r.invitees),
       r.email && ('Email：' + r.email), r.ig && ('IG：' + r.ig)].filter(Boolean).join('\n')
   });
   f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['已確認', o.date, o.start + '–' + o.end, ev.getId(), safe_(o.city, 40)]]);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1).setValue(o.mapUrl);
   let mailed = false;
   if (o.sendMail && r.email) {
     sendConfirm_(r, o, start, end, ev.getId());
@@ -275,6 +278,7 @@ function cancelBooking(key, id) {
   const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
   if (r.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(r.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
   f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['待安排', '', '', '', '']]);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1).setValue('');
   return { rows: allRows_() };
 }
 
