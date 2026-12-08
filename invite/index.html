@@ -467,29 +467,15 @@ function dateLabels(ui){
 }
 
 function role(){
-  const s={};Object.keys(ROLES).forEach(k=>s[k]=0);
-  const add=(k,n)=>{s[k]+=n};
-  if(A.arrive===0){add('fox',2);add('geo',1);add('snake',1)}
-  if(A.arrive===1){add('prince',1);add('rose',1);add('vain',1);add('pilot',1)}
-  if(A.arrive===2){add('fox',1);add('king',2)}
-  if(A.arrive===3){add('lamp',2);add('pilot',1)}
-  if(A.vibe===0){add('fox',1);add('geo',1);add('snake',1)}
-  if(A.vibe===1){add('rose',2);add('vain',1)}
-  if(A.vibe===2){add('prince',1);add('drunk',1)}
-  if(A.vibe===3){add('lamp',1);add('pilot',1)}
-  A.topic.forEach(i=>{
-    if(i===0)add('lamp',1);
-    if(i===1){add('pilot',1);add('prince',1)}
-    if(i===2)add('pilot',2);
-    if(i===3)add('biz',2);
-    if(i===4){add('geo',1);add('king',1)}
-    if(i===5){add('snake',1);add('rose',1)}
-    if(i===6){add('drunk',2);add('rose',1)}
-    if(i===7){add('geo',1);add('snake',1)}
-  });
-  const order=['fox','prince','rose','lamp','geo','pilot','king','snake','vain','drunk','biz'];
-  let best=order[0];order.forEach(k=>{if(s[k]>s[best])best=k});
-  return ROLES[best];
+  // 4×4 對照表：列＝見面時的我(arrive)，欄＝氣氛(vibe)；11 個角色都有機會出現
+  const T=[
+    ['geo','snake','fox','fox'],
+    ['prince','vain','biz','pilot'],
+    ['rose','king','drunk','rose'],
+    ['lamp','biz','pilot','prince']
+  ];
+  const a=A.arrive>=0&&A.arrive<4?A.arrive:3, v=A.vibe>=0&&A.vibe<4?A.vibe:3;
+  return ROLES[T[a][v]];
 }
 function msg(){
   const pick=(arr,idx)=>idx.map(i=>arr[i]).join('、');
