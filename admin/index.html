@@ -329,11 +329,18 @@ function viewTables(){
   return h+list.map(t=>`<div class="card">
     <b>${esc(fmtDay(t.date))} ${esc(t.start)}–${esc(t.end)}</b><span class="tag tb">${esc(t.status)}</span>
     <div>${esc([t.city,t.place].filter(Boolean).join('　'))||'<span class="small">還沒填地點</span>'}</div>
-    <div>${t.members.length?t.members.map((id,i)=>`<span class="chip">${esc(memNames(t)[i])}<button class="x" data-act="rmmem" data-id="${esc(t.id)}" data-m="${esc(id)}" aria-label="移出這桌">×</button></span>`).join(''):'<span class="small">還沒有人</span>'} <span class="small">（${t.members.length}/6）</span></div>
+    ${rsvpSum(t)}
+    <div>${t.members.length?t.members.map((id,i)=>`<span class="chip">${rsvpIcon(t,id)}${esc(memNames(t)[i])}<button class="x" data-act="rmmem" data-id="${esc(t.id)}" data-m="${esc(id)}" aria-label="移出這桌">×</button></span>`).join(''):'<span class="small">還沒有人</span>'} <span class="small">（${t.members.length}/6）</span></div>
     ${t.note?`<div class="small">備註：${esc(t.note)}</div>`:''}
     <div class="small">專屬連結頁${t.showMates?'會':'不會'}顯示同桌的人</div>
     <div class="small">${t.token?'專屬連結已建立':'還沒有專屬連結，按「複製專屬連結」會自動建立'}</div>
     <button class="btn sm pri" data-act="notifytb" data-id="${esc(t.id)}">${t.status==='已通知'?'重新通知':'確認並通知'}</button> <button class="btn sm" data-act="linktb" data-id="${esc(t.id)}">複製專屬連結</button> <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
+}
+function rsvpIcon(t,id){const x=t.rsvp&&t.rsvp[id];return x?(x.a==='yes'?'✅ ':'❌ '):''}
+function rsvpSum(t){
+  const r=t.rsvp||{};let y=0,n=0;t.members.forEach(m=>{if(r[m]){if(r[m].a==='yes')y++;else n++}});
+  const w=t.members.length-y-n;
+  return t.members.length?`<div class="small">專屬連結回覆：✅ 會到 ${y}　❌ 臨時不行 ${n}　還沒回 ${w}</div>`:'';
 }
 function overlap(d1,s1,e1,d2,s2,e2){return d1===d2&&tmin(s1)<tmin(e2)&&tmin(s2)<tmin(e1)}
 function availOf(r,date,s0,e0){

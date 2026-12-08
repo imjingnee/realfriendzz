@@ -14,7 +14,7 @@ const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
-const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼'];
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼', '出席'];
 const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
 const TABLE_MAX = 6;
 const TZ = 'Asia/Kuala_Lumpur';
@@ -106,6 +106,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (d.action === 'rsvp') return json_(rsvp_(d));
     if (d.action) return adminApi_(d);
     const name = safe_(d.name, 40);
     if (!name) return json_({ ok: false, error: 'name' });
@@ -264,6 +265,7 @@ function confirmBooking(key, id, o) {
 }
 
 /** 飯局一次通知：每桌建一個日曆活動，有 Email 的人各寄一封，沒有的回傳文字讓你自己傳 */
+function sameTime_(t, c) { return t.date === c.date && t.start === c.start && t.end === c.end; }
 function notifyTable(key, id, o) {
   auth_(key);
   const c = cleanConfirm_(o);
@@ -295,7 +297,7 @@ function notifyTable(key, id, o) {
     else manual.push({ name: r.name, ig: r.ig, text: text });
   });
   const s = tableSheet_();
-  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_()]]);
+  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_(), JSON.stringify(sameTime_(t, c) ? t.rsvp : {})]]);
   return { ok: true, mailed: mailed, manual: manual, tables: allTables_() };
 }
 
@@ -377,8 +379,11 @@ function tableObj_(r, no) {
     city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
     members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
     status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
-    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || '')
+    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || ''), rsvp: parseJson_(r[TCOL['出席']])
   };
+}
+function parseJson_(v) {
+  try { const o = JSON.parse(String(v || '{}')); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
 }
 function allTables_() {
   const s = tableSheet_();
@@ -412,7 +417,8 @@ function saveTable(key, t) {
   const row = [
     old ? old.id : Utilities.getUuid().slice(0, 8), t.date, t.start, t.end,
     safe_(t.city, 40), safe_(t.place, 80), members.join(','), t.showMates ? 1 : 0,
-    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), safeLink_(t.mapUrl), old ? old.comp : '', (old && old.token) || newToken_()
+    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), safeLink_(t.mapUrl), old ? old.comp : '', (old && old.token) || newToken_(),
+    JSON.stringify(old && old.date === t.date && old.start === t.start && old.end === t.end ? old.rsvp : {}) // 改了日期時間就清掉大家的回覆
   ];
   if (old) s.getRange(old.row, 1, 1, THEAD.length).setValues([row]);
   else s.appendRow(row);
@@ -437,6 +443,29 @@ function publicTable_(token) {
     count: names.length + extra.length,
     mates: t.showMates ? names.concat(extra) : null
   } };
+}
+/** 朋友在專屬連結頁按「我會到／我臨時不行」。靠暱稱對到這桌的成員；只回傳成功與否，不透露其他人 */
+function rsvp_(d) {
+  const token = String(d.t || '');
+  if (token.length < 30) return { ok: false, error: 'notfound' };
+  const ans = d.answer === 'yes' ? 'yes' : d.answer === 'no' ? 'no' : '';
+  if (!ans) return { ok: false, error: 'bad' };
+  const nm = norm_(safe_(d.name, 40));
+  if (!nm) return { ok: false, error: 'noname' };
+  const t = allTables_().filter(x => x.token === token)[0];
+  if (!t) return { ok: false, error: 'notfound' };
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r.name);
+  const hit = t.members.filter(m => rows[m] && norm_(rows[m]) === nm);
+  if (hit.length !== 1) return { ok: false, error: 'nomatch' };
+  t.rsvp[hit[0]] = { a: ans, at: Date.now() };
+  tableSheet_().getRange(t.row, TCOL['出席'] + 1).setValue(JSON.stringify(t.rsvp));
+  if (ans === 'no') {
+    try {
+      MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '【飯局】' + rows[hit[0]] + ' 臨時不行',
+        rows[hit[0]] + ' 在專屬連結回覆「我臨時不行」。\n飯局：' + dayLabel_(t.date) + ' ' + t.start + '–' + t.end + ' ' + t.place + '\n\n後台：' + adminUrl_());
+    } catch (e) { console.error(e); }
+  }
+  return { ok: true, answer: ans };
 }
 function deleteTable(key, id) {
   auth_(key);

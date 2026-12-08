@@ -16,6 +16,11 @@ h1{font-size:1.4rem;margin:.3em 0 .6em}
 .btn{display:inline-block;font:inherit;border:2px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 16px;margin:6px 8px 0 0;cursor:pointer;text-decoration:none}
 .btn.alt{background:var(--panel);color:var(--ink)}
 .small{font-size:.85rem;color:var(--sub)}
+input{font:inherit;width:100%;border:2px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
+.rsvp{margin-top:18px}.rsvp h2{font-size:1.1rem;margin:0 0 4px}
+.btn.yes{background:#4C7A34;border-color:#4C7A34}.btn.no{background:#fff;color:#B0442A;border-color:#B0442A}
+.btn:disabled{opacity:.5}
+#rs{margin-top:8px;font-weight:700}
 a{color:var(--accent)}
 </style>
 </head>
@@ -49,9 +54,28 @@ function show(d){
     (d.count?'<div class="row"><b>人數</b><span>'+mates+'</span></div>':'')+
     (d.note?'<div class="row"><b>備註</b><span>'+esc(d.note)+'</span></div>':'')+
     '</div><p><a class="btn" href="'+esc(gcal)+'" target="_blank" rel="noopener">📅 加入我的 Google 日曆</a>'+
-    '<a class="btn alt" download="meeting.ics" href="data:text/calendar;charset=utf-8,'+encodeURIComponent(ics)+'">下載 .ics（Apple、Outlook）</a></p>';
+    '<a class="btn alt" download="meeting.ics" href="data:text/calendar;charset=utf-8,'+encodeURIComponent(ics)+'">下載 .ics（Apple、Outlook）</a></p>'+
+    '<div class="card rsvp"><h2>你會來嗎？</h2><p class="small">請填你在邀請卡上用的暱稱，這樣我才知道是誰回覆。</p>'+
+    '<input id="nm" maxlength="40" placeholder="你的暱稱" value="'+esc(savedName())+'">'+
+    '<p><button class="btn yes" data-a="yes">我會到</button><button class="btn no" data-a="no">我臨時不行</button></p><div id="rs" role="status"></div></div>';
+  const prev=savedAns();if(prev)document.getElementById('rs').textContent='你上次回覆：'+(prev==='yes'?'我會到':'我臨時不行')+'（想改的話再按一次）';
 }
-const t=new URLSearchParams(location.search).get('t');
+function savedName(){try{return localStorage.getItem('meetName')||''}catch(e){return ''}}
+function savedAns(){try{return localStorage.getItem('meetAns:'+T)||''}catch(e){return ''}}
+const ERR={nomatch:'這桌找不到這個暱稱，請填你在邀請卡上用的暱稱。',noname:'請先填暱稱。',notfound:'找不到這個連結。',bad:'回覆格式不對。'};
+v.addEventListener('click',function(ev){
+  const b=ev.target.closest('button[data-a]');if(!b)return;
+  const nm=document.getElementById('nm').value.trim(),rs=document.getElementById('rs');
+  if(!nm){rs.textContent=ERR.noname;return}
+  const btns=v.querySelectorAll('button[data-a]');btns.forEach(x=>x.disabled=true);rs.textContent='送出中…';
+  fetch(API,{method:'POST',body:JSON.stringify({action:'rsvp',t:T,name:nm,answer:b.dataset.a})}).then(r=>r.json()).then(j=>{
+    if(j&&j.ok){try{localStorage.setItem('meetName',nm);localStorage.setItem('meetAns:'+T,b.dataset.a)}catch(e){}
+      rs.textContent=b.dataset.a==='yes'?'收到了，到時候見！':'收到了，謝謝你先告訴我。'}
+    else rs.textContent=ERR[j&&j.error]||'送出失敗，請稍後再試。';
+  }).catch(()=>{rs.textContent='送出失敗，請檢查網路後再試。'}).then(()=>btns.forEach(x=>x.disabled=false));
+});
+const T=new URLSearchParams(location.search).get('t');
+const t=T;
 if(!t){say('這個連結不完整，請跟邀請你的人再要一次連結。')}
 else fetch(API+'?t='+encodeURIComponent(t)).then(r=>r.json()).then(j=>{if(j&&j.ok)show(j.data);else say('找不到這個連結，請跟邀請你的人確認。')}).catch(()=>say('載入失敗，請稍後再試。'));
 })();
