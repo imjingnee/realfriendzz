@@ -10,11 +10,11 @@ const ADMIN_KEY = '請改成你自己的密碼';
 const SHEET_REPLY = '回覆';
 const SHEET_ROSTER = '名單';
 const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見面方式', '想邀請', 'Email', 'IG',
-  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結', '確認備註'];
+  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結', '確認備註', '同行者'];
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
-const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結'];
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者'];
 const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
 const TABLE_MAX = 6;
 const TZ = 'Asia/Kuala_Lumpur';
@@ -68,7 +68,7 @@ function rowObj_(r, rowNo) {
     confDate: fmtDate_(r[COL['確認日期']]),
     confTime: isDate_(r[COL['確認時間']]) ? Utilities.formatDate(r[COL['確認時間']], TZ, 'HH:mm') : String(r[COL['確認時間']] || ''),
     confCity: String(r[COL['確認城市']] || ''), eventId: String(r[COL.EventId] || ''),
-    confUrl: String(r[COL['餐廳連結']] || ''), confNote: String(r[COL['確認備註']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
+    confUrl: String(r[COL['餐廳連結']] || ''), confNote: String(r[COL['確認備註']] || ''), confComp: String(r[COL['同行者']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
   };
 }
 function allRows_() {
@@ -221,14 +221,14 @@ function dayLabel_(ds) {
 function confirmText_(o, extra) {
   const lines = ['【見面確認】', '日期：' + dayLabel_(o.date), '時間：' + o.start + '–' + o.end, '地點：' + o.place];
   if (o.mapUrl) lines.push('地圖：' + o.mapUrl);
-  if (o.note) lines.push('備註：' + o.note);
   if (extra) lines.push(extra);
+  if (o.note) lines.push('備註：' + o.note);
   return lines.join('\n');
 }
 function cleanConfirm_(o) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !/^\d{2}:\d{2}$/.test(o.start) || !/^\d{2}:\d{2}$/.test(o.end))
     throw new Error('日期或時間格式不對');
-  const c = { date: o.date, start: o.start, end: o.end, place: safe_(o.place, 80), mapUrl: safeLink_(o.mapUrl), note: safe_(o.note, 100) };
+  const c = { date: o.date, start: o.start, end: o.end, place: safe_(o.place, 80), mapUrl: safeLink_(o.mapUrl), note: safe_(o.note, 100), comp: safe_(o.companions, 100) };
   if (!c.place) throw new Error('請填地點');
   if (String(o.mapUrl || '').trim() && !c.mapUrl) throw new Error('地圖連結要是 http 或 https 開頭的網址');
   c.s = new Date(c.date + 'T' + c.start + ':00+08:00');
@@ -255,8 +255,8 @@ function confirmBooking(key, id, o) {
     description: calDesc_(c, ['關係：' + r.relation, r.email && ('Email：' + r.email), r.ig && ('IG：' + r.ig)])
   });
   f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['已確認', c.date, c.start + '–' + c.end, ev.getId(), c.place]]);
-  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 2).setValues([[c.mapUrl, c.note]]);
-  const text = confirmText_(c);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 3).setValues([[c.mapUrl, c.note, c.comp]]);
+  const text = confirmText_(c, c.comp ? '同行者：' + c.comp : '');
   let mailed = false;
   if (r.email) { sendConfirm_(r.email, c, text, ev.getId()); mailed = true; }
   return { ok: true, mailed: mailed, text: text, rows: allRows_() };
@@ -284,16 +284,17 @@ function notifyTable(key, id, o) {
     location: c.place, description: calDesc_(c, ['成員：' + mem.map(r => r.name).join('、')])
   });
   const show = o.showMates ? 1 : 0;
+  const extraNames = c.comp.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
   let mailed = 0; const manual = [];
   mem.forEach(r => {
-    const others = mem.filter(x => x.id !== r.id).map(x => x.name);
-    const extra = show ? (others.length ? '同桌：' + others.join('、') : '') : '共 ' + mem.length + ' 位朋友';
+    const others = mem.filter(x => x.id !== r.id).map(x => x.name).concat(extraNames);
+    const extra = show ? (others.length ? '同行者：' + others.join('、') : '') : '共 ' + (mem.length + extraNames.length) + ' 位朋友';
     const text = confirmText_(c, extra);
     if (r.email) { sendConfirm_(r.email, c, text, ev.getId()); mailed++; }
     else manual.push({ name: r.name, ig: r.ig, text: text });
   });
   const s = tableSheet_();
-  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl]]);
+  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp]]);
   return { ok: true, mailed: mailed, manual: manual, tables: allTables_() };
 }
 
@@ -333,7 +334,7 @@ function cancelBooking(key, id) {
   const r = rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no);
   if (r.eventId) { try { const ev = CalendarApp.getDefaultCalendar().getEventById(r.eventId); if (ev) ev.deleteEvent(); } catch (e) {} }
   f.s.getRange(f.no, COL['狀態'] + 1, 1, 5).setValues([['待安排', '', '', '', '']]);
-  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 2).setValues([['', '']]);
+  f.s.getRange(f.no, COL['餐廳連結'] + 1, 1, 3).setValues([['', '', '']]);
   return { rows: allRows_() };
 }
 
@@ -375,7 +376,7 @@ function tableObj_(r, no) {
     city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
     members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
     status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
-    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || '')
+    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || '')
   };
 }
 function allTables_() {
@@ -410,7 +411,7 @@ function saveTable(key, t) {
   const row = [
     old ? old.id : Utilities.getUuid().slice(0, 8), t.date, t.start, t.end,
     safe_(t.city, 40), safe_(t.place, 80), members.join(','), t.showMates ? 1 : 0,
-    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), old ? old.mapUrl : ''
+    old ? old.status : '草稿', old ? old.eventId : '', safe_(t.note, 300), old ? old.mapUrl : '', old ? old.comp : ''
   ];
   if (old) s.getRange(old.row, 1, 1, THEAD.length).setValues([row]);
   else s.appendRow(row);

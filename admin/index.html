@@ -377,7 +377,7 @@ function openBook(id,pre){
   const first=r.slots.find(x=>!x.prop)||r.slots[0]||{};
   const d=(pre&&pre.d)||r.confDate||first.d||'';
   const tm=r.confTime?r.confTime.split('–'):NOTE_T((pre&&pre.note)||first.note||'');
-  openConfirm({kind:'one',r:r,title:'安排：'+r.name,date:d,start:tm[0],end:tm[1],place:r.confCity||(first.prop?first.place:'')||'',mapUrl:r.confUrl||'',note:r.confNote||'',
+  openConfirm({kind:'one',r:r,title:'安排：'+r.name,date:d,start:tm[0],end:tm[1],place:r.confCity||(first.prop?first.place:'')||'',mapUrl:r.confUrl||'',note:r.confNote||'',comp:r.confComp||'',compLabel:'同行者（選填，還有誰會一起來？）',
     intro:`<div class="small">${contact(r)}</div>${planHtml(r)}${r.slots.length?`<p class="small">他可以的時段：${r.slots.map(s=>esc(slotLabel(s))).join('、')}</p>`:'<p class="small">他沒有選時段，請自己指定日期。</p>'}`,
     hint:r.email?`<p class="small">按下去會自動寄確認信給 ${esc(r.email)}（內容是固定格式，信裡有「加入 Google 日曆」按鈕）。</p>`:'<p class="small">他沒留 Email。確認後下面會給你一段文字，可以複製後用 IG 傳給他。</p>',
     btn:'確認並通知'});
@@ -385,7 +385,7 @@ function openBook(id,pre){
 function openTbConfirm(id){
   const t=D.tables.find(x=>x.id===id);if(!t)return;
   if(!t.members.length){toast('這桌還沒有人，請先編輯飯局選人');return}
-  openConfirm({kind:'tb',t:t,title:'通知這桌（'+t.members.length+' 位）',date:t.date,start:t.start,end:t.end,place:t.place,mapUrl:t.mapUrl||'',note:t.note,showMates:t.showMates,
+  openConfirm({kind:'tb',t:t,title:'通知這桌（'+t.members.length+' 位）',date:t.date,start:t.start,end:t.end,place:t.place,mapUrl:t.mapUrl||'',note:t.note,comp:t.comp||'',compLabel:'其他同行者（選填，不在名單上、還會一起來的人）',showMates:t.showMates,
     intro:`<div class="small">${esc(memNames(t).join('、'))}</div>`,
     hint:'<p class="small">有 Email 的人會各收到一封確認信，並建立一個 Google 日曆活動；沒有 Email 的人，會給你一段文字讓你自己傳。</p>',btn:'確認並通知全桌'});
 }
@@ -396,8 +396,9 @@ function openConfirm(c){
   <div class="row"><div><label>開始</label><input type="time" id="bs" value="${esc(c.start)}"></div><div><label>結束</label><input type="time" id="be" value="${esc(c.end)}"></div></div>
   <label>地點（店名或地址，必填）</label><input id="bp" value="${esc(c.place)}">
   <label>地圖連結（選填）</label><input id="bu" type="url" inputmode="url" placeholder="貼上 Google 地圖或餐廳官網連結" value="${esc(c.mapUrl)}">
+  <label>${esc(c.compLabel)}</label><input id="bk" value="${esc(c.comp)}" placeholder="例如：某某、測試">
   <label>備註（選填，一行）</label><input id="bn" value="${esc(c.note)}">
-  ${c.kind==='tb'?`<label><input type="checkbox" id="bm" ${c.showMates?'checked':''}> 顯示同桌暱稱（不勾的話只寫「共 N 位朋友」）</label>`:''}
+  ${c.kind==='tb'?`<label><input type="checkbox" id="bm" ${c.showMates?'checked':''}> 顯示同行者暱稱（不勾的話，這桌的人只會看到「共 N 位朋友」）</label>`:''}
   ${c.hint}
   <p><button class="btn pri" id="bok">${esc(c.btn)}</button> <button class="btn" id="bno">取消</button> ${c.kind==='one'?'<button class="btn sm del" id="bdel">刪除這筆回覆</button>':''}</p>
   <div id="berr" class="small" style="color:var(--no)"></div>`;
@@ -414,7 +415,7 @@ async function delRow(id,fromModal){
 function closeBook(){$('#modal').style.display='none';cur=null}
 async function submitBook(force){
   const c=CF;
-  const o={date:$('#bd').value,start:$('#bs').value,end:$('#be').value,place:$('#bp').value.trim(),mapUrl:$('#bu').value.trim(),note:$('#bn').value.trim(),force:force,showMates:($('#bm')&&$('#bm').checked)?1:0};
+  const o={date:$('#bd').value,start:$('#bs').value,end:$('#be').value,place:$('#bp').value.trim(),mapUrl:$('#bu').value.trim(),note:$('#bn').value.trim(),companions:$('#bk').value.trim(),force:force,showMates:($('#bm')&&$('#bm').checked)?1:0};
   if(!o.date||!o.start||!o.end){$('#berr').textContent='請填日期和時間';return}
   if(!o.place){$('#berr').textContent='請填地點';return}
   if(o.mapUrl&&!isHttp(o.mapUrl)){$('#berr').textContent='地圖連結要是 http 或 https 開頭的網址';return}
