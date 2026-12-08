@@ -117,7 +117,7 @@ const IGU='https:'+SL+SL+'ig.me'+SL+'m'+SL;
 const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL+SL)===0||t.indexOf('https:'+SL+SL)===0};
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
-let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null;
+let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -126,7 +126,7 @@ function slotLabel(s){if(s.prop)return `提議：${fmtDay(s.d)}${s.note?' '+s.no
 function toast(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',5000)}
 async function call(fn,...a){
   const body={action:fn,key:KEY};
-  if(fn==='confirmBooking'){body.id=a[0];body.o=a[1]}
+  if(fn==='confirmBooking'||fn==='notifyTable'){body.id=a[0];body.o=a[1]}
   else if(fn==='cancelBooking'||fn==='deleteRow'){body.id=a[0]}
   else if(fn==='saveRoster'){body.names=a[0]}
   else if(fn==='saveTable'){body.t=a[0]}
@@ -294,7 +294,7 @@ function viewTables(){
     <div>${t.members.length?t.members.map((id,i)=>`<span class="chip">${esc(memNames(t)[i])}<button class="x" data-act="rmmem" data-id="${esc(t.id)}" data-m="${esc(id)}" aria-label="移出這桌">×</button></span>`).join(''):'<span class="small">還沒有人</span>'} <span class="small">（${t.members.length}/6）</span></div>
     ${t.note?`<div class="small">備註：${esc(t.note)}</div>`:''}
     <div class="small">通知時${t.showMates?'會':'不會'}顯示同桌的人</div>
-    <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
+    <button class="btn sm pri" data-act="notifytb" data-id="${esc(t.id)}">${t.status==='已通知'?'重新通知':'確認並通知'}</button> <button class="btn sm" data-act="edittb" data-id="${esc(t.id)}">編輯</button> <button class="btn sm del" data-act="deltb" data-id="${esc(t.id)}">刪除</button></div>`).join('');
 }
 function overlap(d1,s1,e1,d2,s2,e2){return d1===d2&&tmin(s1)<tmin(e2)&&tmin(s2)<tmin(e1)}
 function availOf(r,date,s0,e0){
@@ -376,34 +376,35 @@ function openBook(id,pre){
   const r=D.rows.find(x=>x.id===id);if(!r)return;
   const first=r.slots.find(x=>!x.prop)||r.slots[0]||{};
   const d=(pre&&pre.d)||r.confDate||first.d||'';
-  const city=(pre&&pre.city)||r.confCity||(first.prop?(first.place||r.city):first.city)||r.city;
-  const [s0,e0]=r.confTime?r.confTime.split('–'):NOTE_T((pre&&pre.note)||first.note||'');
-  cur={r:r};
-  $('#box').innerHTML=`<h2 style="margin-top:0">安排：${esc(r.name)}</h2>
-  <div class="small">${contact(r)}</div>
-  ${planHtml(r)}
-  ${r.slots.length?`<p class="small">他可以的時段：${r.slots.map(s=>esc(slotLabel(s))).join('、')}</p>`:'<p class="small">他沒有選時段，請自己指定日期。</p>'}
-  <label>日期</label><input type="date" id="bd" value="${esc(d)}">
-  <div class="row"><div><label>開始</label><input type="time" id="bs" value="${esc(s0)}"></div><div><label>結束</label><input type="time" id="be" value="${esc(e0)}"></div></div>
-  <label>地點／城市</label><input id="bc" value="${esc(city)}">
-  <label>餐廳連結（選填）</label><input id="bu" type="url" inputmode="url" placeholder="貼上餐廳的 Google 地圖或官網連結" value="${esc(r.confUrl||'')}">
-  ${r.email?`<label><input type="checkbox" id="bm" checked> 同時寄確認信給 ${esc(r.email)}（信裡會附「加入 Google 行事曆」按鈕）</label>
-  <label>信件主旨</label><input id="bsub" value="我們確定見面囉！">
-  <label>信件內容</label><textarea id="bbody" rows="7"></textarea>`:
-  `<p class="small">他沒留 Email。確認後下面會給你一段文字，可以複製後用 IG 傳給他。</p>`}
-  <p><button class="btn pri" id="bok">確認並建立日曆</button> <button class="btn" id="bno">取消</button> <button class="btn sm del" id="bdel">刪除這筆回覆</button></p>
+  const tm=r.confTime?r.confTime.split('–'):NOTE_T((pre&&pre.note)||first.note||'');
+  openConfirm({kind:'one',r:r,title:'安排：'+r.name,date:d,start:tm[0],end:tm[1],place:r.confCity||(first.prop?first.place:'')||'',mapUrl:r.confUrl||'',note:r.confNote||'',
+    intro:`<div class="small">${contact(r)}</div>${planHtml(r)}${r.slots.length?`<p class="small">他可以的時段：${r.slots.map(s=>esc(slotLabel(s))).join('、')}</p>`:'<p class="small">他沒有選時段，請自己指定日期。</p>'}`,
+    hint:r.email?`<p class="small">按下去會自動寄確認信給 ${esc(r.email)}（內容是固定格式，信裡有「加入 Google 日曆」按鈕）。</p>`:'<p class="small">他沒留 Email。確認後下面會給你一段文字，可以複製後用 IG 傳給他。</p>',
+    btn:'確認並通知'});
+}
+function openTbConfirm(id){
+  const t=D.tables.find(x=>x.id===id);if(!t)return;
+  if(!t.members.length){toast('這桌還沒有人，請先編輯飯局選人');return}
+  openConfirm({kind:'tb',t:t,title:'通知這桌（'+t.members.length+' 位）',date:t.date,start:t.start,end:t.end,place:t.place,mapUrl:t.mapUrl||'',note:t.note,showMates:t.showMates,
+    intro:`<div class="small">${esc(memNames(t).join('、'))}</div>`,
+    hint:'<p class="small">有 Email 的人會各收到一封確認信，並建立一個 Google 日曆活動；沒有 Email 的人，會給你一段文字讓你自己傳。</p>',btn:'確認並通知全桌'});
+}
+function openConfirm(c){
+  CF=c;cur={r:c.r};
+  $('#box').innerHTML=`<h2 style="margin-top:0">${esc(c.title)}</h2>${c.intro}
+  <label>日期</label><input type="date" id="bd" value="${esc(c.date)}">
+  <div class="row"><div><label>開始</label><input type="time" id="bs" value="${esc(c.start)}"></div><div><label>結束</label><input type="time" id="be" value="${esc(c.end)}"></div></div>
+  <label>地點（店名或地址，必填）</label><input id="bp" value="${esc(c.place)}">
+  <label>地圖連結（選填）</label><input id="bu" type="url" inputmode="url" placeholder="貼上 Google 地圖或餐廳官網連結" value="${esc(c.mapUrl)}">
+  <label>備註（選填，一行）</label><input id="bn" value="${esc(c.note)}">
+  ${c.kind==='tb'?`<label><input type="checkbox" id="bm" ${c.showMates?'checked':''}> 顯示同桌暱稱（不勾的話只寫「共 N 位朋友」）</label>`:''}
+  ${c.hint}
+  <p><button class="btn pri" id="bok">${esc(c.btn)}</button> <button class="btn" id="bno">取消</button> ${c.kind==='one'?'<button class="btn sm del" id="bdel">刪除這筆回覆</button>':''}</p>
   <div id="berr" class="small" style="color:var(--no)"></div>`;
-  const fill=()=>{const b=$('#bbody');if(b)b.value=mailBody(r)};
-  fill();
-  ['#bd','#bs','#be','#bc','#bu'].forEach(s=>$(s).addEventListener('change',()=>{const b=$('#bbody');if(b&&!b.dataset.edited)fill()}));
-  if($('#bbody'))$('#bbody').addEventListener('input',e=>e.target.dataset.edited='1');
   $('#bno').onclick=closeBook;
-  $('#bdel').onclick=()=>delRow(r.id,true);
+  if($('#bdel'))$('#bdel').onclick=()=>delRow(c.r.id,true);
   $('#bok').onclick=()=>submitBook(false);
   $('#modal').style.display='flex';
-}
-function mailBody(r){
-  return `嗨 ${r.name}！\n\n我們約在 ${fmtDay($('#bd').value)} ${$('#bs').value}–${$('#be').value}，地點：${$('#bc').value}。${isHttp($('#bu').value.trim())?'\n餐廳：'+$('#bu').value.trim():''}\n細節我再跟你確認，到時候見！`;
 }
 async function delRow(id,fromModal){
   const r=D.rows.find(x=>x.id===id);if(!r)return;
@@ -412,31 +413,35 @@ async function delRow(id,fromModal){
 }
 function closeBook(){$('#modal').style.display='none';cur=null}
 async function submitBook(force){
-  const r=cur.r;const o={date:$('#bd').value,start:$('#bs').value,end:$('#be').value,city:$('#bc').value,mapUrl:$('#bu').value.trim(),force:force,
-    sendMail:!!($('#bm')&&$('#bm').checked),subject:$('#bsub')?$('#bsub').value:'',body:$('#bbody')?$('#bbody').value:''};
+  const c=CF;
+  const o={date:$('#bd').value,start:$('#bs').value,end:$('#be').value,place:$('#bp').value.trim(),mapUrl:$('#bu').value.trim(),note:$('#bn').value.trim(),force:force,showMates:($('#bm')&&$('#bm').checked)?1:0};
   if(!o.date||!o.start||!o.end){$('#berr').textContent='請填日期和時間';return}
-  if(o.mapUrl&&!isHttp(o.mapUrl)){$('#berr').textContent='餐廳連結要是 http 或 https 開頭的網址';return}
+  if(!o.place){$('#berr').textContent='請填地點';return}
+  if(o.mapUrl&&!isHttp(o.mapUrl)){$('#berr').textContent='地圖連結要是 http 或 https 開頭的網址';return}
   $('#bok').disabled=true;$('#berr').textContent='處理中…';
   try{
-    const res=await call('confirmBooking',r.id,o);
+    const res=c.kind==='one'?await call('confirmBooking',c.r.id,o):await call('notifyTable',c.t.id,o);
     if(res.conflict){
       $('#berr').innerHTML=`你的日曆這段時間已經有：${esc(res.conflict.join('、'))}。 <button class="btn sm" id="force">還是要排</button>`;
       $('#bok').disabled=false;$('#force').onclick=()=>submitBook(true);return;
     }
-    D.rows=res.rows;
-    const ig=r.ig&&!r.email?`\n\nIG：${IGU}${encodeURIComponent(r.ig.replace(/^@/,''))}`:'';
-    closeBook();render();
-    if(res.mailed)toast(`已建立日曆，也寄信給 ${r.name} 了`);
-    else if(!r.email){showText(r,o)}
-    else toast('已建立日曆');
+    if(c.kind==='one'){
+      D.rows=res.rows;closeBook();render();
+      if(res.mailed)toast(`已建立日曆，也寄信給 ${c.r.name} 了`);
+      else showText([{name:c.r.name,ig:c.r.ig,text:res.text}],0);
+    }else{
+      D.tables=res.tables;closeBook();render();
+      if(res.manual&&res.manual.length)showText(res.manual,res.mailed);
+      else toast(`已通知全桌，寄出 ${res.mailed} 封信`);
+    }
   }catch(e){$('#berr').textContent='失敗：'+e.message;$('#bok').disabled=false}
 }
-function showText(r,o){
-  const t=`嗨 ${r.name}！我們約在 ${fmtDay(o.date)} ${o.start}–${o.end}，地點：${o.city}。${o.mapUrl?'\n餐廳：'+o.mapUrl+'\n':''}到時候見！`;
-  $('#box').innerHTML=`<h2 style="margin-top:0">已建立日曆 ✅</h2><p>${esc(r.name)} 沒有 Email，請你自己傳這段給他：</p>
-  <textarea id="cp" rows="4" readonly>${esc(t)}</textarea>
-  <p><button class="btn pri" id="cpb">複製</button> ${r.ig?`<a class="btn" href="${IGU}${encodeURIComponent(r.ig.replace(/^@/,''))}" target="_blank" rel="noopener">開 IG 私訊</a>`:''} <button class="btn" id="cls">關閉</button></p>`;
-  $('#cpb').onclick=()=>{$('#cp').select();try{document.execCommand('copy');toast('已複製')}catch(e){}};
+function showText(list,mailed){
+  $('#box').innerHTML=`<h2 style="margin-top:0">已建立日曆 ✅</h2>${mailed?`<p class="small">已寄出 ${mailed} 封信。</p>`:''}<p>下面這些人沒有 Email，請你自己傳給他們：</p>`+
+  list.map((x,i)=>`<div class="card"><b>${esc(x.name)}</b>
+  <textarea id="cp${i}" rows="7" readonly>${esc(x.text)}</textarea>
+  <p><button class="btn pri" data-act="copy" data-i="${i}">複製</button> ${x.ig?`<a class="btn" href="${IGU}${encodeURIComponent(x.ig.replace(/^@/,''))}" target="_blank" rel="noopener">開 IG 私訊</a>`:'<span class="small">沒留 IG</span>'}</p></div>`).join('')+
+  `<p><button class="btn" id="cls">關閉</button></p>`;
   $('#cls').onclick=closeBook;$('#modal').style.display='flex';
 }
 document.addEventListener('click',async e=>{
@@ -446,6 +451,8 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='del')delRow(b.dataset.id,false);
   if(a==='newtb')openTable('');
+  if(a==='notifytb')openTbConfirm(b.dataset.id);
+  if(a==='copy'){const ta=$('#cp'+b.dataset.i);ta.select();try{document.execCommand('copy');toast('已複製')}catch(e){}}
   if(a==='edittb')openTable(b.dataset.id);
   if(a==='deltb')delTb(b.dataset.id);
   if(a==='rmmem')rmMember(b.dataset.id,b.dataset.m);
