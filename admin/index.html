@@ -265,7 +265,7 @@ function viewCal(){
 function viewRep(){
   if(!D.rows.length)return '<p class="small">還沒有人填。</p>';
   return D.rows.slice().reverse().map(r=>`<div class="card ${r.status==='已確認'?'done':''}">
-    <b>${esc(r.name)}</b><span class="tag ${r.status==='已確認'?'ok':''}">${esc(r.status)}</span> <span class="small">${esc(r.time)}・${esc(r.relation)}</span>
+    <b>${esc(r.name)}</b><span class="tag ${r.status==='已確認'?'ok':''}">${esc(r.status)}</span> <span class="small">${esc(r.time)}・${esc(r.relation)}</span>${r.updatedAt?`<span class="tag" style="background:#3E5F8A">已更新 ${esc(r.updatedAt)}</span>`:''}
     <div>${esc(r.city)}　${esc(r.format)}${r.invitees?`　想邀請：${esc(r.invitees)}`:''}</div>
     ${planHtml(r)}
     <div class="small">最愛：${esc(r.hero||'—')}　角色：${esc(r.role)}　猜猜我：${esc(r.guess)}</div>

@@ -10,7 +10,7 @@ const ADMIN_KEY = '請改成你自己的密碼';
 const SHEET_REPLY = '回覆';
 const SHEET_ROSTER = '名單';
 const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見面方式', '想邀請', 'Email', 'IG',
-  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結', '確認備註', '同行者'];
+  '角色', '猜中', '訊息', 'slots', '狀態', '確認日期', '確認時間', 'EventId', '確認城市', '活動', '想去想做', '連結', '最愛角色', '餐廳連結', '確認備註', '同行者', '編輯碼', '填寫快照', '更新時間'];
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
@@ -68,7 +68,8 @@ function rowObj_(r, rowNo) {
     confDate: fmtDate_(r[COL['確認日期']]),
     confTime: isDate_(r[COL['確認時間']]) ? Utilities.formatDate(r[COL['確認時間']], TZ, 'HH:mm') : String(r[COL['確認時間']] || ''),
     confCity: String(r[COL['確認城市']] || ''), eventId: String(r[COL.EventId] || ''),
-    confUrl: String(r[COL['餐廳連結']] || ''), confNote: String(r[COL['確認備註']] || ''), confComp: String(r[COL['同行者']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
+    confUrl: String(r[COL['餐廳連結']] || ''), confNote: String(r[COL['確認備註']] || ''), confComp: String(r[COL['同行者']] || ''),
+    updatedAt: isDate_(r[COL['更新時間']]) ? Utilities.formatDate(r[COL['更新時間']], TZ, 'M/d HH:mm') : String(r[COL['更新時間']] || ''), hero: String(r[COL['最愛角色']] || ''), acts: String(r[COL['活動']] || ''), planText: String(r[COL['想去想做']] || ''), planLink: String(r[COL['連結']] || '')
   };
 }
 function allRows_() {
@@ -100,6 +101,61 @@ function setup() {
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
 
+/** 朋友送出（新增或更新）時，檢查並整理欄位。回傳 {error} 或 {v: 欄位物件} */
+function cleanReply_(d) {
+  const name = safe_(d.name, 40);
+  if (!name) return { error: 'name' };
+  const email = safe_(d.email, 100);
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: 'email' };
+  const slots = (Array.isArray(d.slots) ? d.slots : []).slice(0, 40).map(x => ({
+    city: String(x.city || '').slice(0, 20), d: String(x.d || '').slice(0, 10),
+    to: String(x.to || '').slice(0, 10), note: String(x.note || '').slice(0, 30),
+    prop: x.prop ? 1 : 0, place: String(x.place || '').slice(0, 60)
+  }));
+  return { v: {
+    '暱稱': name, '關係': safe_(d.relation, 60), '城市': safe_(d.city, 40),
+    '可約時段': safe_((d.dates || []).join ? d.dates.join('\n') : d.dates, 600), '見面方式': safe_(d.format, 60),
+    '想邀請': safe_((d.invitees || []).join ? d.invitees.join('、') : d.invitees, 300), 'Email': email, 'IG': safe_(d.ig, 60),
+    '角色': safe_(d.role, 30), '猜中': safe_(d.guess, 20), '訊息': safe_(d.message, 2000), 'slots': JSON.stringify(slots),
+    '活動': safe_((d.acts || []).join ? d.acts.slice(0, 4).join('、') : '', 60), '想去想做': safe_(d.planText, 200),
+    '連結': safeLink_(d.planLink), '最愛角色': safe_(d.hero, 10), '填寫快照': safe_(d.snapshot, 20000)
+  } };
+}
+const EDIT_BASE = 'https://imjingnee.github.io/realfriendzz/invite/?edit=';
+function newEditCode_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 16); }
+/** 用編輯碼找到那一列；找不到就回 null（並稍微等一下，避免被亂猜） */
+function findByToken_(token) {
+  token = String(token || '');
+  if (token.length >= 8) {
+    const s = sheet_(SHEET_REPLY, HEAD);
+    if (s.getMaxColumns() < HEAD.length) s.insertColumnsAfter(s.getMaxColumns(), HEAD.length - s.getMaxColumns());
+    const n = s.getLastRow() - 1;
+    if (n > 0) {
+      const col = s.getRange(2, COL['編輯碼'] + 1, n, 1).getValues();
+      for (let i = 0; i < col.length; i++) if (String(col[i][0]) === token) return { s: s, no: i + 2 };
+    }
+  }
+  Utilities.sleep(500);
+  return null;
+}
+function getMine_(d) {
+  const f = findByToken_(d.token);
+  if (!f) return { ok: false, error: 'notfound' };
+  const row = f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0];
+  return { ok: true, snapshot: String(row[COL['填寫快照']] || ''), name: String(row[COL['暱稱']]) };
+}
+function updateMine_(d) {
+  const f = findByToken_(d.token);
+  if (!f) return { ok: false, error: 'notfound' };
+  const c = cleanReply_(d);
+  if (c.error) return { ok: false, error: c.error };
+  Object.keys(c.v).forEach(k => f.s.getRange(f.no, COL[k] + 1).setValue(c.v[k]));
+  f.s.getRange(f.no, COL['更新時間'] + 1).setValue(new Date());
+  SpreadsheetApp.flush();
+  try { notify_(rowObj_(f.s.getRange(f.no, 1, 1, HEAD.length).getValues()[0], f.no), true); } catch (err) { console.error(err); }
+  return { ok: true };
+}
+
 /* ---------- 朋友送出回覆（邀請卡網頁呼叫） ---------- */
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -107,30 +163,31 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.action === 'rsvp') return json_(rsvp_(d));
+    if (d.action === 'getMine') return json_(getMine_(d));
+    if (d.action === 'updateMine') return json_(updateMine_(d));
     if (d.action) return adminApi_(d);
-    const name = safe_(d.name, 40);
-    if (!name) return json_({ ok: false, error: 'name' });
     const s = sheet_(SHEET_REPLY, HEAD);
     if (s.getLastRow() > MAX_ROWS) return json_({ ok: false, error: 'full' });
-    const email = safe_(d.email, 100);
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json_({ ok: false, error: 'email' });
-    const slots = (Array.isArray(d.slots) ? d.slots : []).slice(0, 40).map(x => ({
-      city: String(x.city || '').slice(0, 20), d: String(x.d || '').slice(0, 10),
-      to: String(x.to || '').slice(0, 10), note: String(x.note || '').slice(0, 30),
-      prop: x.prop ? 1 : 0, place: String(x.place || '').slice(0, 60)
-    }));
-    const id = Utilities.getUuid().slice(0, 8);
+    const c = cleanReply_(d);
+    if (c.error) return json_({ ok: false, error: c.error });
+    const v = c.v, id = Utilities.getUuid().slice(0, 8), token = newEditCode_();
     const row = [
-      id, new Date(), name, safe_(d.relation, 60), safe_(d.city, 40),
-      safe_((d.dates || []).join ? d.dates.join('\n') : d.dates, 600), safe_(d.format, 60),
-      safe_((d.invitees || []).join ? d.invitees.join('、') : d.invitees, 300), email, safe_(d.ig, 60),
-      safe_(d.role, 30), safe_(d.guess, 20), safe_(d.message, 2000), JSON.stringify(slots), '待安排', '', '', '', '',
-      safe_((d.acts || []).join ? d.acts.slice(0, 4).join('、') : '', 60), safe_(d.planText, 200), safeLink_(d.planLink), safe_(d.hero, 10)
+      id, new Date(), v['暱稱'], v['關係'], v['城市'], v['可約時段'], v['見面方式'], v['想邀請'], v['Email'], v['IG'],
+      v['角色'], v['猜中'], v['訊息'], v['slots'], '待安排', '', '', '', '', v['活動'], v['想去想做'], v['連結'], v['最愛角色'],
+      '', '', '', token, v['填寫快照'], ''
     ];
     s.appendRow(row);
     SpreadsheetApp.flush();
-    try { notify_(allRows_().pop()); } catch (err) { console.error(err); }
-    return json_({ ok: true });
+    try { notify_(allRows_().pop(), false); } catch (err) { console.error(err); }
+    if (v['Email']) {
+      try {
+        MailApp.sendEmail({
+          to: v['Email'], subject: '謝謝你的回覆！',
+          body: '嗨 ' + v['暱稱'] + '，謝謝你的回覆！\n\n之後想修改時間或資料，點這裡就好（不用重填，也不會多一筆）：\n' + EDIT_BASE + token + '\n\n這個連結只有你有，請不要轉給別人。'
+        });
+      } catch (err) { console.error(err); }
+    }
+    return json_({ ok: true, token: token });
   } catch (err) {
     console.error(err);
     return json_({ ok: false, error: 'bad' });
@@ -162,12 +219,14 @@ function adminApi_(d) {
   }
 }
 
-function notify_(r) {
+function tablesOf_(rid) { try { return allTables_().filter(t => t.members.indexOf(rid) >= 0); } catch (e) { return []; } }
+function notify_(r, isUpdate) {
   const me = Session.getEffectiveUser().getEmail();
   const all = allRows_();
   const miss = missing_();
   const lines = [
-    `${r.name} 剛剛填了見面邀請卡！`, '',
+    isUpdate ? `${r.name} 剛剛更新了回覆！` : `${r.name} 剛剛填了見面邀請卡！`,
+    isUpdate && (r.status === '已確認' || tablesOf_(r.id).length) ? `⚠ 注意：他${r.status === '已確認' ? '已經確認了行程' : ''}${tablesOf_(r.id).length ? '，也已經排進飯局' : ''}，請看看要不要調整。` : '', '',
     `關係：${r.relation}`, r.hero ? `最喜歡的小王子角色：${r.hero}` : '', `城市：${r.city}`, `可約時段：\n${r.dates}`, `見面方式：${r.format}`,
     r.invitees ? `想邀請：${r.invitees}` : '',
     (r.acts || r.planText) ? `想一起做：${[r.acts, r.planText].filter(Boolean).join('｜')}` : '', r.planLink ? `連結：${r.planLink}` : '', `聯絡：${[r.email, r.ig && 'IG ' + r.ig].filter(Boolean).join(' / ') || '（沒留）'}`,
@@ -175,7 +234,7 @@ function notify_(r) {
     rosterNames_().length ? (miss.length ? `還沒填（${miss.length}）：${miss.join('、')}` : '名單上的人都填完了 🎉') : '（「名單」分頁還沒填，填了就能看到誰還沒填）',
     '', `到後台排時間：${adminUrl_()}`
   ].filter(x => x !== '');
-  MailApp.sendEmail({ to: me, subject: `【見面邀請】${r.name} 填好了（${all.length} 人）`, body: lines.join('\n') });
+  MailApp.sendEmail({ to: me, subject: isUpdate ? `【見面邀請（更新）】${r.name} 更新了回覆` : `【見面邀請】${r.name} 填好了（${all.length} 人）`, body: lines.join('\n') });
 }
 
 /* ---------- 後台頁面 ---------- */
