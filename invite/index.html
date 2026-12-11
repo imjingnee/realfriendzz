@@ -422,6 +422,10 @@ const STEPS=['intro','who','g0','g1','g2','cd','plan','mood','result'];
 const CARD_N=3;
 const fresh=()=>({name:'',rel:-1,relOther:'',g:[-1,-1,-1],city:-1,cityOther:'',dates:[],showAll:false,hero:'',calMonth:'',dayOpen:'',acts:[],actText:'',actLink:'',proposals:[],propOpen:false,pd:'',pp:[],pplace:'',format:-1,invitees:[],inviteInput:'',food:[],budget:-1,gift:'',foodNote:'',email:'',ig:'',vibe:-1,arrive:-1,topic:[],hint:'',sending:false,sent:false,igDone:false});
 let A=fresh(),step=0;
+const EDIT=(new URLSearchParams(location.search).get('edit')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,40);
+const editLink=t=>location.origin+location.pathname+'?edit='+t;
+const editBox=()=>(A.editToken||(EDIT&&A.sent))?`<div class="card" style="text-align:left;margin-top:14px"><b>之後想改資料？</b><p class="small" style="margin:6px 0">這是你專屬的修改連結，收好，想換時間點開就能改，不用重填：</p><input id="el" readonly style="width:100%;box-sizing:border-box" value="${esc(editLink(A.editToken||EDIT))}" onfocus="this.select()"><button type="button" class="btn" data-a="copyedit" style="margin-top:8px">🔗 複製我的修改連結</button></div>`:'';
+const snapOf=()=>JSON.stringify(Object.assign({},A,{sending:false,sent:false,igDone:false,hint:'',editToken:'',editing:false})).slice(0,20000);
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -523,6 +527,7 @@ function msgFull(){
     `見面時的我：${ARR[A.arrive]}`,
     `赴約角色：${r.n}`,
     `猜猜我：猜中 ${hits()} / ${scored()}`,
+    ...CONFIG.guess.map((g,i)=>g.answer==null||A.g[i]<0?null:`　${g.q}　選「${g.opts[A.g[i]]}」${isRight(g,A.g[i])?'✓ 猜中':'✗ 沒猜中'}`).filter(x=>x),
     openAns()?`你覺得你是我的：${openAns()}`:null
   ].filter(x=>x!==null).join('\n');
 }
@@ -689,7 +694,9 @@ function view(id){
     <button type="button" class="btn" data-a="copy" style="margin-top:14px">📋 複製訊息</button>
     <p class="small" id="hint" role="status">${esc(A.hint||'按下去會複製上面的訊息，貼給我就好（用你平常跟我聊天的方式都可以）。')}</p>
     <button type="button" class="btn" id="igdone" data-a="igdone" ${A.igDone?'disabled':'hidden'} style="margin-top:10px">${A.igDone?'✅ 謝謝你！我收到後會回你 💛':'我已經傳給你了 ✅'}</button>
-    <p class="note">按「複製訊息」時，這份回覆也會同步存到我的後台，方便我幫你排時間；沒按之前，這張卡不會離開你的手機。</p>
+    <p class="note">按「複製訊息」或「送出更新」時，這份回覆也會同步存到我的後台，方便我幫你排時間；沒按之前，這張卡不會離開你的手機。</p>
+    ${A.editing?`<button type="button" class="btn" data-a="fbsend" ${A.sent?'disabled':''} style="margin-top:10px">${A.sent?'✅ 已更新':'送出更新'}</button>`:''}
+    <div id="editbox">${editBox()}</div>
     <button class="btn ghost" data-a="again">重新填一次</button>`;
   }
   return '';
@@ -754,7 +761,8 @@ function render(keepScroll){
   const y=window.scrollY,id=STEPS[step];
   const pct=Math.round(step/(STEPS.length-1)*100);
   const top=step>0?`<div class="top"><button type="button" class="back" data-a="prev" aria-label="上一步">← 上一步</button></div>`:'';
-  document.getElementById('app').innerHTML=top+view(id);
+  const eb=EDIT&&A.editing?`<p class="note" style="margin:0 0 10px">✏️ 你正在修改之前的回覆，改完到最後一頁按「送出更新」。</p>`:'';
+  document.getElementById('app').innerHTML=top+eb+view(id);
   syncHero();updateScene();
   window.scrollTo(0,keepScroll?y:0);
 }
@@ -769,12 +777,15 @@ async function sendData(){
       const r=role(),relation=A.rel===REL.length-1&&A.relOther.trim()?'其他：'+A.relOther.trim():REL[A.rel];
       const payload={name:A.name.trim(),relation,city:cityName(),dates:dateLabels(),slots:slotsData(),format:FORMAT[A.format],
         invitees:groupOK()?A.invitees.slice(0,5):[],email:emailGood?A.email.trim():'',ig:A.ig.trim().replace(/^@/,''),role:r.n,guess:`${hits()} / ${scored()}`,hero:(HEROES.find(h=>h.k===A.hero)||{}).n||'',acts:A.acts.map(i=>ACTS[i]),planText:[A.actText.trim(),(A.acts.some(i=>ACTS[i]==='吃飯')&&A.budget>=0)?'預算：'+budgetList()[A.budget]:'',A.gift.trim()?'手信：'+A.gift.trim():''].filter(Boolean).join('｜'),planLink:normLink(A.actLink),message:msgFull()};
+      payload.snapshot=snapOf();
+      if(EDIT&&A.editing){payload.action='updateMine';payload.token=EDIT}
       const jobs=[];
       if(CONFIG.sheetUrl)jobs.push((async()=>{
         const res=await fetch(CONFIG.sheetUrl,{method:'POST',body:JSON.stringify(payload)});
         const j=await res.json();if(!j.ok)throw new Error(j.error||'sheet');
+        if(j.token){A.editToken=j.token;try{localStorage.setItem('inviteEdit',j.token)}catch(_){}const eb0=document.getElementById('editbox');if(eb0)eb0.innerHTML=editBox()}
       })());
-      if(CONFIG.firebase)jobs.push((async()=>{
+      if(CONFIG.firebase&&!(EDIT&&A.editing))jobs.push((async()=>{
         const V='13.4.0',B='https://www.gstatic.com/firebasejs/'+V+'/';
         const [{initializeApp},{getAuth,signInAnonymously},{getFirestore,collection,addDoc,serverTimestamp}]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
         const app=initializeApp(CONFIG.firebase);
@@ -785,7 +796,7 @@ async function sendData(){
       })());
     const results=await Promise.allSettled(jobs);
     results.filter(x=>x.status==='rejected').forEach(x=>console.error(x.reason));
-    if(results.some(x=>x.status==='fulfilled')){A.sent=true;return true}
+    if(results.some(x=>x.status==='fulfilled')){A.sent=true;const eb=document.getElementById('editbox');if(eb)eb.innerHTML=editBox();const fb=document.querySelector('[data-a=fbsend]');if(fb){fb.disabled=true;fb.textContent='✅ 已更新'}return true}
     return false;
   }finally{A.sending=false}
 }
@@ -821,7 +832,7 @@ document.addEventListener('click',async e=>{
     case 'delinv':A.invitees.splice(v,1);render(true);break;
     case 'food':toggle(A.food,v,0);render(true);break;
     case 'budget':A.budget=A.budget===v?-1:v;render(true);break;
-    case 'again':A=fresh();step=0;render(false);break;
+    case 'again':if(EDIT){location.href=location.pathname;break}A=fresh();step=0;render(false);break;
     case 'vibe':A.vibe=v;render(true);break;
     case 'arrive':A.arrive=v;render(true);break;
     case 'copy':{
@@ -832,6 +843,7 @@ document.addEventListener('click',async e=>{
       const dn=document.getElementById('igdone');if(dn)dn.hidden=false;
       if(CONFIG.firebase||CONFIG.sheetUrl)sendData().then(ok=>{const h2=document.getElementById('hint');if(ok&&h2)h2.textContent='已複製訊息！貼給我就好，貼完記得回來按下面的按鈕喔。（這份回覆也同步送到我的後台了）'});
       break}
+    case 'copyedit':{const t=editLink(A.editToken||EDIT);try{await navigator.clipboard.writeText(t);b.textContent='✅ 已複製'}catch(_){const el=document.getElementById('el');if(el){el.select();document.execCommand('copy');b.textContent='✅ 已複製'}}break}
     case 'igdone':A.igDone=true;render(true);break;
     case 'fbsend':{
       if(A.sending||A.sent)break;
@@ -855,7 +867,19 @@ document.addEventListener('input',e=>{
   if(k){A[k]=e.target.value;if(k==='email'||k==='ig'){const o=document.getElementById('out');if(o)o.value=msg()}if(k==='name'){const b=document.querySelector('.btn[data-a=next]');if(b)b.disabled=!canNext(STEPS[step])}}
 });
 initScene();
-render(false);
+if(EDIT&&CONFIG.sheetUrl){
+  document.getElementById('app').innerHTML='<p class="small">載入你之前的回覆中…</p>';
+  (async()=>{
+    try{
+      const res=await fetch(CONFIG.sheetUrl,{method:'POST',body:JSON.stringify({action:'getMine',token:EDIT})});
+      const j=await res.json();if(!j.ok||!j.snapshot)throw new Error(j.error||'notfound');
+      A=Object.assign(fresh(),JSON.parse(j.snapshot),{sending:false,sent:false,igDone:false,hint:'',editing:true,editToken:EDIT});
+      step=STEPS.indexOf('who');if(step<0)step=0;
+    }catch(err){console.error(err);A=fresh();A.hint='';step=0;
+      render(false);document.getElementById('app').insertAdjacentHTML('afterbegin','<p class="note">找不到這個修改連結，可能是連結不完整。你可以重新填一次，或請我再傳連結給你。</p>');return}
+    render(false);
+  })();
+}else render(false);
 </script>
 </body>
 </html>
