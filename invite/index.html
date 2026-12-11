@@ -527,6 +527,7 @@ function msgFull(){
     `見面時的我：${ARR[A.arrive]}`,
     `赴約角色：${r.n}`,
     `猜猜我：猜中 ${hits()} / ${scored()}`,
+    ...CONFIG.guess.map((g,i)=>g.answer==null||A.g[i]<0?null:`　${g.q}　選「${g.opts[A.g[i]]}」${isRight(g,A.g[i])?'✓ 猜中':'✗ 沒猜中'}`).filter(x=>x),
     openAns()?`你覺得你是我的：${openAns()}`:null
   ].filter(x=>x!==null).join('\n');
 }
