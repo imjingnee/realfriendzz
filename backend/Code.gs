@@ -17,6 +17,10 @@ const SHEET_TABLE = '飯局';
 const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼', '出席'];
 const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
 const TABLE_MAX = 6;
+// 我的行程：一列＝某城市的一段可約日期（邀請卡會讀取這張表）
+const SHEET_TRIP = '行程';
+const TRHEAD = ['城市', '起', '迄', '時段', '幣別'];
+const TRIP_MAX = 300;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -97,6 +101,7 @@ function setup() {
   rs.getRange(1, 1, 1, HEAD.length).setValues([HEAD]); // 補上新欄位的標題
   sheet_(SHEET_ROSTER, ['暱稱（把你要邀請的朋友一個一個填在這一欄）']);
   tableSheet_();
+  tripSheet_();
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -209,6 +214,8 @@ function adminApi_(d) {
       case 'cancelBooking': data = cancelBooking(d.key, d.id); break;
       case 'deleteRow': data = deleteRow(d.key, d.id); break;
       case 'listTables': data = listTables(d.key); break;
+      case 'listTrips': data = listTrips(d.key); break;
+      case 'saveTrips': data = saveTrips(d.key, d.rows); break;
       case 'saveTable': data = saveTable(d.key, d.t || {}); break;
       case 'deleteTable': data = deleteTable(d.key, d.id); break;
       default: throw new Error('不支援的操作');
@@ -239,6 +246,7 @@ function notify_(r, isUpdate) {
 
 /* ---------- 後台頁面 ---------- */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.trips) return json_(publicTrips_());
   if (e && e.parameter && e.parameter.t) return json_(publicTable_(e.parameter.t));
   if (e && e.parameter && e.parameter.key === ADMIN_KEY && ADMIN_KEY !== '請改成你自己的密碼') {
     const t = HtmlService.createTemplateFromFile('Admin');
@@ -541,4 +549,65 @@ function dropMember_(rid) {
     if (t.members.indexOf(rid) < 0) return;
     s.getRange(t.row, TCOL['成員'] + 1).setValue(t.members.filter(m => m !== rid).join(','));
   });
+}
+
+
+/* ---------- 我的行程：後台維護，邀請卡公開讀取（只輸出這一張表） ---------- */
+function tripSheet_() {
+  const s = sheet_(SHEET_TRIP, TRHEAD);
+  if (s.getRange(1, 1).getValue() !== TRHEAD[0]) s.getRange(1, 1, 1, TRHEAD.length).setValues([TRHEAD]);
+  // 日期欄一律當純文字，避免被轉成日期格式
+  if (s.getRange(2, 2).getNumberFormat() !== '@') s.getRange(2, 2, TRIP_MAX + 20, 2).setNumberFormat('@');
+  return s;
+}
+function tripRows_() {
+  const s = tripSheet_();
+  const n = s.getLastRow() - 1;
+  if (n < 1) return [];
+  return s.getRange(2, 1, n, TRHEAD.length).getValues().map((r, i) => ({
+    n: i + 2, city: String(r[0] || '').trim(), from: fmtDate_(r[1]), to: fmtDate_(r[2]),
+    note: String(r[3] || '').trim(), cur: String(r[4] || '').trim()
+  })).filter(r => r.city && r.from);
+}
+function listTrips(key) {
+  auth_(key);
+  return { rows: tripRows_() };
+}
+/** rows = [{city, from, to, note, cur}]，整張覆蓋 */
+function saveTrips(key, rows) {
+  auth_(key);
+  if (!Array.isArray(rows)) throw new Error('資料格式不對');
+  if (rows.length > TRIP_MAX) throw new Error('最多 ' + TRIP_MAX + ' 列');
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  const out = rows.map((r, i) => {
+    const city = safe_(r.city, 20), from = String(r.from || ''), to = String(r.to || ''), cur = String(r.cur || '');
+    if (!city) throw new Error('第 ' + (i + 1) + ' 列沒有城市');
+    if (!re.test(from)) throw new Error('第 ' + (i + 1) + ' 列的起始日期格式不對');
+    if (to && (!re.test(to) || to < from)) throw new Error('第 ' + (i + 1) + ' 列的結束日期不對');
+    if (['', 'MY', 'TW', 'SG'].indexOf(cur) < 0) throw new Error('第 ' + (i + 1) + ' 列的幣別不對');
+    return [city, from, to, safe_(r.note, 30), cur];
+  });
+  const s = tripSheet_();
+  const n = s.getLastRow() - 1;
+  if (n > 0) s.getRange(2, 1, n, TRHEAD.length).clearContent();
+  if (out.length) s.getRange(2, 1, out.length, TRHEAD.length).setValues(out);
+  SpreadsheetApp.flush();
+  return { rows: tripRows_() };
+}
+/** 邀請卡讀取：同城市合併成一個 trip，過期的段落不輸出；只含這張表的資料 */
+function publicTrips_() {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const all = tripRows_();
+  const curOf = {};
+  all.forEach(r => { if (r.cur && !curOf[r.city]) curOf[r.city] = r.cur; });
+  const order = [], by = {};
+  all.forEach(r => {
+    if ((r.to || r.from) < today) return;
+    if (!by[r.city]) { by[r.city] = []; order.push(r.city); }
+    const w = { d: r.from };
+    if (r.to) w.to = r.to;
+    w.note = r.note;
+    by[r.city].push(w);
+  });
+  return { ok: true, trips: order.map(c => ({ city: c, cur: curOf[c] || '', when: by[c] })) };
 }
