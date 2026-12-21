@@ -425,7 +425,7 @@ let A=fresh(),step=0;
 const EDIT=(new URLSearchParams(location.search).get('edit')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,40);
 const editLink=t=>location.origin+location.pathname+'?edit='+t;
 const editBox=()=>(A.editToken||(EDIT&&A.sent))?`<div class="card" style="text-align:left;margin-top:14px"><b>之後想改資料？</b><p class="small" style="margin:6px 0">這是你專屬的修改連結，收好，想換時間點開就能改，不用重填：</p><input id="el" readonly style="width:100%;box-sizing:border-box" value="${esc(editLink(A.editToken||EDIT))}" onfocus="this.select()"><button type="button" class="btn" data-a="copyedit" style="margin-top:8px">🔗 複製我的修改連結</button></div>`:'';
-const snapOf=()=>JSON.stringify(Object.assign({},A,{sending:false,sent:false,igDone:false,hint:'',editToken:'',editing:false})).slice(0,20000);
+const snapOf=()=>JSON.stringify(Object.assign({},A,{sending:false,sent:false,igDone:false,hint:'',editToken:'',editing:false,trCities:CONFIG.trips.map(t=>t.city)})).slice(0,20000);
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -867,19 +867,38 @@ document.addEventListener('input',e=>{
   if(k){A[k]=e.target.value;if(k==='email'||k==='ig'){const o=document.getElementById('out');if(o)o.value=msg()}if(k==='name'){const b=document.querySelector('.btn[data-a=next]');if(b)b.disabled=!canNext(STEPS[step])}}
 });
 initScene();
-if(EDIT&&CONFIG.sheetUrl){
-  document.getElementById('app').innerHTML='<p class="small">載入你之前的回覆中…</p>';
-  (async()=>{
+/* 行程：優先讀後台「我的行程」，讀不到就用上面 CONFIG.trips 的備用資料 */
+async function loadTrips(){
+  if(!CONFIG.sheetUrl)return;
+  try{
+    const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),4000);
+    const res=await fetch(CONFIG.sheetUrl+(CONFIG.sheetUrl.includes('?')?'&':'?')+'trips=1',{signal:ctl.signal});clearTimeout(t);
+    const j=await res.json();
+    if(j&&j.ok&&Array.isArray(j.trips)&&j.trips.length&&j.trips.every(x=>x&&x.city&&Array.isArray(x.when)))CONFIG.trips=j.trips;
+  }catch(err){console.warn('trips fallback',err)}
+}
+function remapSnap(o){
+  /* 行程順序可能變了：依城市名稱對回新的編號 */
+  const old=Array.isArray(o.trCities)?o.trCities:null;if(!old)return o;
+  const idx=old.map(c=>CONFIG.trips.findIndex(t=>t.city===c));
+  if(o.city>=0&&o.city<old.length)o.city=idx[o.city];else if(o.city===old.length)o.city=CONFIG.trips.length;
+  o.dates=(o.dates||[]).map(k=>{const m=/^(\d+)\|(.+)$/.exec(k);if(!m)return k;const n=idx[+m[1]];return n>=0?n+'|'+m[2]:null}).filter(Boolean);
+  delete o.trCities;return o;
+}
+(async()=>{
+  document.getElementById('app').innerHTML='<p class="small">載入中…</p>';
+  await loadTrips();
+  if(EDIT&&CONFIG.sheetUrl){
     try{
       const res=await fetch(CONFIG.sheetUrl,{method:'POST',body:JSON.stringify({action:'getMine',token:EDIT})});
       const j=await res.json();if(!j.ok||!j.snapshot)throw new Error(j.error||'notfound');
-      A=Object.assign(fresh(),JSON.parse(j.snapshot),{sending:false,sent:false,igDone:false,hint:'',editing:true,editToken:EDIT});
+      A=Object.assign(fresh(),remapSnap(JSON.parse(j.snapshot)),{sending:false,sent:false,igDone:false,hint:'',editing:true,editToken:EDIT});
       step=STEPS.indexOf('who');if(step<0)step=0;
     }catch(err){console.error(err);A=fresh();A.hint='';step=0;
       render(false);document.getElementById('app').insertAdjacentHTML('afterbegin','<p class="note">找不到這個修改連結，可能是連結不完整。你可以重新填一次，或請我再傳連結給你。</p>');return}
-    render(false);
-  })();
-}else render(false);
+  }
+  render(false);
+})();
 </script>
 </body>
 </html>
