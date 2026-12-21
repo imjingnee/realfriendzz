@@ -91,6 +91,9 @@ pre{white-space:pre-wrap;margin:4px 0;font:inherit}
 .cand input{margin-top:6px}
 .cands{max-height:42vh;overflow:auto;border:2px solid var(--line);border-radius:8px;padding:0 10px;background:#fff8}
 .hint-ok{color:var(--ok)}.hint-warn{color:#A06A00}.hint-bad{color:var(--no)}
+.tripc .row>*{min-width:0}
+.tripc input[type=date]{padding:8px 6px;font-size:.95rem}
+.tripc select{padding:8px 4px}
 .chip .x{border:0;background:none;color:var(--no);font:inherit;cursor:pointer;padding:0 0 0 4px}
 
 </style>
@@ -103,6 +106,7 @@ pre{white-space:pre-wrap;margin:4px 0;font:inherit}
   <div class="tabs" id="tabs">
     <button data-t="cal" class="on">排程日曆</button>
     <button data-t="tb">飯局</button>
+    <button data-t="trip">我的行程</button>
     <button data-t="rep">所有回覆</button>
     <button data-t="roster">誰還沒填</button>
     <button id="reload">重新整理</button>
@@ -118,6 +122,8 @@ const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
 let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null,SG=[];
+let TR={rows:[],loaded:false,loading:false,dirty:false};
+const DEFAULT_TRIPS=[{"city":"台北","from":"2026-12-06","to":"","note":"午、晚","cur":"TW"},{"city":"台北","from":"2026-12-07","to":"2026-12-09","note":"晚上","cur":"TW"},{"city":"台北","from":"2026-12-27","to":"","note":"早、午","cur":"TW"},{"city":"台北","from":"2026-12-30","to":"2026-12-31","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-01","to":"2027-01-03","note":"早、午、晚","cur":"TW"},{"city":"台北","from":"2027-01-04","to":"2027-01-06","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-08","to":"2027-01-09","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-28","to":"","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-29","to":"","note":"早、午","cur":"TW"},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"中午","cur":""},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"晚上","cur":""},{"city":"吉隆坡","from":"2026-12-12","to":"","note":"早上","cur":""},{"city":"吉隆坡","from":"2026-12-25","to":"","note":"午、晚","cur":""},{"city":"關丹","from":"2026-12-17","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-18","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-19","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-20","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-21","to":"","note":"早上","cur":""},{"city":"馬六甲","from":"2026-12-22","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-23","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-24","to":"","note":"早、午、晚","cur":""}];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['日','一','二','三','四','五','六'];
@@ -130,6 +136,7 @@ async function call(fn,...a){
   else if(fn==='cancelBooking'||fn==='deleteRow'){body.id=a[0]}
   else if(fn==='saveRoster'){body.names=a[0]}
   else if(fn==='saveTable'){body.t=a[0]}
+  else if(fn==='saveTrips'){body.rows=a[0]}
   else if(fn==='deleteTable'){body.id=a[0]}
   let res;
   try{res=await fetch(API,{method:'POST',body:JSON.stringify(body)})}catch(e){throw new Error('連不上伺服器，請檢查網路後再試')}
@@ -162,7 +169,8 @@ function render(){
   const total=D.rows.length,conf=D.rows.filter(r=>r.status==='已確認').length;
   $('#sum').textContent=`已收到 ${total} 份回覆，已確認 ${conf} 位，待安排 ${total-conf} 位`+(D.roster.length?`，名單上還沒填：${D.missing.length} 位`:'');
   document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#view').innerHTML=tab==='cal'?viewCal():tab==='tb'?viewTables():tab==='rep'?viewRep():viewRoster();
+  $('#view').innerHTML=tab==='cal'?viewCal():tab==='tb'?viewTables():tab==='trip'?viewTrips():tab==='rep'?viewRep():viewRoster();
+  if(tab==='trip'&&!TR.loaded&&!TR.loading)loadTrips();
   if(tab==='cal'&&CV.mode==='week'&&CV.sc){CV.sc=false;const w=document.querySelector('.wkscroll');
     if(w&&w.scrollWidth>w.clientWidth){const cw=(w.scrollWidth-40)/7;w.scrollLeft=Math.max(0,(pdate(CV.a).getDay())*cw-4)}}
 }
@@ -341,6 +349,49 @@ function rsvpSum(t){
   const r=t.rsvp||{};let y=0,n=0;t.members.forEach(m=>{if(r[m]){if(r[m].a==='yes')y++;else n++}});
   const w=t.members.length-y-n;
   return t.members.length?`<div class="small">專屬連結回覆：✅ 會到 ${y}　❌ 臨時不行 ${n}　還沒回 ${w}</div>`:'';
+}
+const CITY_SUG=['台北','台南／高雄','吉隆坡','關丹','馬六甲','古來'];
+const CUR_OPT=[['','不指定'],['MY','MY 馬幣'],['TW','TW 新台幣'],['SG','SG 新幣']];
+function notePs(n){n=n||'';return {'早':/早/.test(n),'午':/午/.test(n),'晚':/晚/.test(n)}}
+function psNote(o){const a=['早','午','晚'].filter(k=>o[k]);return a.join('、')}
+async function loadTrips(){
+  TR.loading=true;
+  try{const r=await call('listTrips');TR.rows=r.rows.map(x=>({city:x.city,from:x.from,to:x.to,note:x.note,cur:x.cur}));TR.loaded=true;TR.dirty=false}
+  catch(e){toast('載入行程失敗：'+e.message)}
+  TR.loading=false;if(tab==='trip')render();
+}
+function viewTrips(){
+  if(!TR.loaded)return '<p class="small">載入中…</p>';
+  let h=`<p class="small">這裡的行程就是朋友在邀請卡上看到的「你會在哪些城市、哪些日期」。時段都不勾＝全天。改完記得按「儲存」。</p>
+  <datalist id="citysug">${CITY_SUG.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <p><button class="btn pri" data-act="trsave">儲存</button> <button class="btn" data-act="tradd">＋ 新增一段</button> <button class="btn" data-act="trimport">匯入目前邀請卡預設行程</button> <span class="small" id="trstate">${TR.dirty?'還沒儲存':''}</span></p>`;
+  if(!TR.rows.length)h+='<p class="small">還沒有行程。可以按「＋ 新增一段」，或「匯入目前邀請卡預設行程」。</p>';
+  h+=TR.rows.map((r,i)=>{const p=notePs(r.note);return `<div class="card tripc">
+    <div class="row"><div style="flex:1.3"><label>城市</label><input list="citysug" data-tr="${i}" data-f="city" value="${esc(r.city)}" maxlength="20"></div>
+    <div style="flex:1.2"><label>幣別</label><select data-tr="${i}" data-f="cur">${CUR_OPT.map(o=>`<option value="${o[0]}" ${o[0]===r.cur?'selected':''}>${o[1]}</option>`).join('')}</select></div></div>
+    <div class="row"><div><label>起</label><input type="date" data-tr="${i}" data-f="from" value="${esc(r.from)}"></div><div><label>迄（只有一天可不填）</label><input type="date" data-tr="${i}" data-f="to" value="${esc(r.to)}"></div></div>
+    <div style="margin:8px 0">${['早','午','晚'].map(k=>`<label style="display:inline-block;margin:0 14px 0 0;font-weight:400"><input type="checkbox" data-tr="${i}" data-p="${k}" ${p[k]?'checked':''}> ${k}</label>`).join('')}<span class="small">${psNote(p)?'':'（都不勾＝全天）'}</span></div>
+    <button class="btn sm" data-act="trup" data-i="${i}" ${i===0?'disabled':''} aria-label="上移">↑</button> <button class="btn sm" data-act="trdown" data-i="${i}" ${i===TR.rows.length-1?'disabled':''} aria-label="下移">↓</button> <button class="btn sm del" data-act="trdel" data-i="${i}">刪除</button></div>`}).join('');
+  return h;
+}
+async function saveTrips(){
+  const rows=TR.rows.map(r=>({city:String(r.city||'').trim(),from:r.from,to:r.to||'',note:r.note||'',cur:r.cur||''}));
+  for(let i=0;i<rows.length;i++){
+    if(!rows[i].city){toast('第 '+(i+1)+' 段還沒填城市');return}
+    if(!rows[i].from){toast('第 '+(i+1)+' 段還沒填起始日期');return}
+    if(rows[i].to&&rows[i].to<rows[i].from){toast('第 '+(i+1)+' 段的結束日期比起始日期早');return}
+  }
+  try{const r=await call('saveTrips',rows);TR.rows=r.rows.map(x=>({city:x.city,from:x.from,to:x.to,note:x.note,cur:x.cur}));TR.dirty=false;render();toast('行程已儲存，邀請卡會讀取最新的')}
+  catch(e){toast('儲存失敗：'+e.message)}
+}
+document.addEventListener('input',e=>trEdit(e));
+document.addEventListener('change',e=>trEdit(e));
+function trEdit(e){
+  const t=e.target;if(!t.dataset||t.dataset.tr===undefined)return;
+  const r=TR.rows[+t.dataset.tr];if(!r)return;
+  if(t.dataset.p){const p=notePs(r.note);p[t.dataset.p]=t.checked;r.note=psNote(p);if(e.type==='change')render()}
+  else r[t.dataset.f]=t.value;
+  TR.dirty=true;const st=document.getElementById('trstate');if(st)st.textContent='還沒儲存';
 }
 function overlap(d1,s1,e1,d2,s2,e2){return d1===d2&&tmin(s1)<tmin(e2)&&tmin(s2)<tmin(e1)}
 function availOf(r,date,s0,e0){
@@ -535,6 +586,11 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act;
   if(a==='del')delRow(b.dataset.id,false);
+  if(a==='tradd'){TR.rows.push({city:'',from:'',to:'',note:'',cur:''});TR.dirty=true;render()}
+  if(a==='trdel'){const i=+b.dataset.i;if(confirm('刪除第 '+(i+1)+' 段行程？（按「儲存」之後才會真的生效）')){TR.rows.splice(i,1);TR.dirty=true;render()}}
+  if(a==='trup'||a==='trdown'){const i=+b.dataset.i,j=a==='trup'?i-1:i+1;if(TR.rows[j]){const x=TR.rows[i];TR.rows[i]=TR.rows[j];TR.rows[j]=x;TR.dirty=true;render()}}
+  if(a==='trimport'){if(!TR.rows.length||confirm('目前已有 '+TR.rows.length+' 段行程，匯入會取代它們（按「儲存」之後才生效）。要繼續嗎？')){TR.rows=DEFAULT_TRIPS.map(x=>Object.assign({},x));TR.dirty=true;render();toast('已填入預設行程，確認後請按「儲存」')}}
+  if(a==='trsave')saveTrips();
   if(a==='newtb')openTable('');
   if(a==='sugtb'){const x=SG[+b.dataset.i];if(x){const cc={};x.m.forEach(r=>cc[r.city]=(cc[r.city]||0)+1);
     const city=Object.keys(cc).sort((p,q)=>cc[q]-cc[p])[0]||'';
