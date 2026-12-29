@@ -21,6 +21,10 @@ const TABLE_MAX = 6;
 const SHEET_TRIP = '行程';
 const TRHEAD = ['城市', '起', '迄', '時段', '幣別', '類型', '星期'];
 const TRIP_MAX = 300;
+// 設定分頁（簡單 key/value）：目前只有「開放天數」＝朋友只能預約未來幾天內的日期
+const SHEET_SET = '設定';
+const SET_OPEN_DAYS = '開放天數';
+const OPEN_DAYS_DEFAULT = 60, OPEN_DAYS_MIN = 7, OPEN_DAYS_MAX = 400;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -102,6 +106,7 @@ function setup() {
   sheet_(SHEET_ROSTER, ['暱稱（把你要邀請的朋友一個一個填在這一欄）']);
   tableSheet_();
   tripSheet_();
+  settingsSheet_();
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -216,7 +221,9 @@ function adminApi_(d) {
       case 'listTables': data = listTables(d.key); break;
       case 'listTrips': data = listTrips(d.key); break;
       case 'saveTrips': data = saveTrips(d.key, d.rows); break;
-      case 'previewTrips': data = previewTrips(d.key, d.rows); break;
+      case 'previewTrips': data = previewTrips(d.key, d.rows, d.openDays); break;
+      case 'getSettings': data = getSettings(d.key); break;
+      case 'saveSettings': data = saveSettings(d.key, d.openDays); break;
       case 'saveTable': data = saveTable(d.key, d.t || {}); break;
       case 'deleteTable': data = deleteTable(d.key, d.id); break;
       default: throw new Error('不支援的操作');
@@ -558,7 +565,6 @@ function dropMember_(rid) {
  * 對外輸出格式不變，由 expandTrips_ 在伺服器端把規則展開成「城市×日期→時段」。 */
 const DAYS_ = ['日', '一', '二', '三', '四', '五', '六'];
 const TYPE_LABEL = { range: '', weekly: '每週', block: '不開放' };
-const TRIP_HORIZON = 400;   // 只展開今天起 400 天
 const TRIP_RUN_MAX = 60;    // 合併連續日期時，一段最多 60 天（邀請卡一段最多讀 62 天）
 function tripSheet_() {
   const s = sheet_(SHEET_TRIP, TRHEAD);
@@ -621,9 +627,58 @@ function saveTrips(key, rows) {
   return { rows: tripRows_() };
 }
 /** 預覽：用還沒儲存的列，算出邀請卡「實際會看到」的行程（跟公開輸出用同一段程式） */
-function previewTrips(key, rows) {
+function previewTrips(key, rows, openDays) {
   auth_(key);
-  return { trips: expandTrips_(normTrips_(rows)) };
+  const days = (openDays === undefined || openDays === null || openDays === '') ? undefined : checkOpenDays_(openDays);
+  return { trips: expandTrips_(normTrips_(rows), undefined, days) };
+}
+/* ---------- 設定：朋友只能預約未來幾天（每天自動往後滾動）---------- */
+function settingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let s = ss.getSheetByName(SHEET_SET);
+  if (!s) {
+    s = ss.insertSheet(SHEET_SET);
+    s.getRange(1, 1, 1, 2).setValues([['項目', '值']]);
+    s.getRange(2, 1, 1, 2).setValues([[SET_OPEN_DAYS, OPEN_DAYS_DEFAULT]]);
+  }
+  return s;
+}
+/** 讀取開放天數：沒有設定分頁、空、不是數字、小於 7（含 0）→ 預設 60；大於 400 → 400 */
+function getOpenDays_() {
+  const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SET);
+  if (!s) return OPEN_DAYS_DEFAULT;
+  const n = s.getLastRow() - 1;
+  if (n < 1) return OPEN_DAYS_DEFAULT;
+  const rows = s.getRange(2, 1, n, 2).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() !== SET_OPEN_DAYS) continue;
+    const v = Number(String(rows[i][1]).trim());
+    if (!isFinite(v) || String(rows[i][1]).trim() === '' || v < OPEN_DAYS_MIN) return OPEN_DAYS_DEFAULT;
+    return Math.min(OPEN_DAYS_MAX, Math.floor(v));
+  }
+  return OPEN_DAYS_DEFAULT;
+}
+function checkOpenDays_(v) {
+  const n = Number(v);
+  if (!isFinite(n) || n !== Math.floor(n) || n < OPEN_DAYS_MIN || n > OPEN_DAYS_MAX)
+    throw new Error('開放天數請填 ' + OPEN_DAYS_MIN + ' 到 ' + OPEN_DAYS_MAX + ' 之間的整數（想盡量多開放就填 ' + OPEN_DAYS_MAX + '）');
+  return n;
+}
+function getSettings(key) {
+  auth_(key);
+  return { openDays: getOpenDays_() };
+}
+function saveSettings(key, openDays) {
+  auth_(key);
+  const n = checkOpenDays_(openDays);   // 不合法就丟錯，不會動到舊值
+  const s = settingsSheet_();
+  const last = s.getLastRow();
+  const rows = last > 1 ? s.getRange(2, 1, last - 1, 2).getValues() : [];
+  let at = 0;
+  for (let i = 0; i < rows.length; i++) if (String(rows[i][0]).trim() === SET_OPEN_DAYS) { at = i + 2; break; }
+  if (at) s.getRange(at, 2).setValue(n); else s.appendRow([SET_OPEN_DAYS, n]);
+  SpreadsheetApp.flush();
+  return { openDays: getOpenDays_() };
 }
 function dateAdd_(ds, n) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds);
@@ -649,10 +704,10 @@ function eachDate_(from, to, lo, hi) {
   for (let d = a, k = 0; d <= b && k < 500; d = dateAdd_(d, 1), k++) out.push(d);
   return out;
 }
-/** 規則 → [{city, cur, when:[{d,to?,note}]}]；only 今天起 400 天，過期不輸出 */
-function expandTrips_(rows, today) {
+/** 規則 → [{city, cur, when:[{d,to?,note}]}]；只展開「今天起 N 天」（N＝設定的開放天數，每天重算＝自動滾動），過期不輸出 */
+function expandTrips_(rows, today, openDays) {
   today = today || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  const horizon = dateAdd_(today, TRIP_HORIZON - 1);
+  const horizon = dateAdd_(today, (openDays || getOpenDays_()) - 1);
   const cities = [], curOf = {};
   rows.forEach(r => {
     if (r.type === 'block' || !r.city) return;
@@ -667,7 +722,7 @@ function expandTrips_(rows, today) {
       if (r.city !== city || r.type === 'block') return;
       if (r.type === 'weekly') {
         const start = r.from || today;
-        const end = r.to || dateAdd_(start, 90);
+        const end = r.to || horizon;
         eachDate_(start, end, today, horizon).forEach(d => {
           if (r.days.indexOf(DAYS_[dow_(d)]) < 0) return;
           const o = open[d] = open[d] || {};

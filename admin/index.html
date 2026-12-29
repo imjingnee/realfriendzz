@@ -125,7 +125,7 @@ const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
 let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null,SG=[];
-let TR={rows:[],loaded:false,loading:false,dirty:false,preview:null};
+let TR={rows:[],loaded:false,loading:false,dirty:false,preview:null,openDays:60};
 const DEFAULT_TRIPS=[{"city":"台北","from":"2026-12-06","to":"","note":"午、晚","cur":"TW"},{"city":"台北","from":"2026-12-07","to":"2026-12-09","note":"晚上","cur":"TW"},{"city":"台北","from":"2026-12-27","to":"","note":"早、午","cur":"TW"},{"city":"台北","from":"2026-12-30","to":"2026-12-31","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-01","to":"2027-01-03","note":"早、午、晚","cur":"TW"},{"city":"台北","from":"2027-01-04","to":"2027-01-06","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-08","to":"2027-01-09","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-28","to":"","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-29","to":"","note":"早、午","cur":"TW"},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"中午","cur":""},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"晚上","cur":""},{"city":"吉隆坡","from":"2026-12-12","to":"","note":"早上","cur":""},{"city":"吉隆坡","from":"2026-12-25","to":"","note":"午、晚","cur":""},{"city":"關丹","from":"2026-12-17","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-18","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-19","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-20","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-21","to":"","note":"早上","cur":""},{"city":"馬六甲","from":"2026-12-22","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-23","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-24","to":"","note":"早、午、晚","cur":""}];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,7 +139,8 @@ async function call(fn,...a){
   else if(fn==='cancelBooking'||fn==='deleteRow'){body.id=a[0]}
   else if(fn==='saveRoster'){body.names=a[0]}
   else if(fn==='saveTable'){body.t=a[0]}
-  else if(fn==='saveTrips'||fn==='previewTrips'){body.rows=a[0]}
+  else if(fn==='saveTrips'||fn==='previewTrips'){body.rows=a[0];if(fn==='previewTrips')body.openDays=a[1]}
+  else if(fn==='saveSettings'){body.openDays=a[0]}
   else if(fn==='deleteTable'){body.id=a[0]}
   let res;
   try{res=await fetch(API,{method:'POST',body:JSON.stringify(body)})}catch(e){throw new Error('連不上伺服器，請檢查網路後再試')}
@@ -363,7 +364,7 @@ const trRow=x=>({type:x.type||'range',city:x.city||'',from:x.from||'',to:x.to||'
 function trNew(type){return trRow({type:type})}
 async function loadTrips(){
   TR.loading=true;
-  try{const r=await call('listTrips');TR.rows=r.rows.map(trRow);TR.loaded=true;TR.dirty=false}
+  try{const r=await call('listTrips');TR.rows=r.rows.map(trRow);try{const g=await call('getSettings');TR.openDays=g.openDays}catch(e2){}TR.loaded=true;TR.dirty=false}
   catch(e){toast('載入行程失敗：'+e.message)}
   TR.loading=false;if(tab==='trip')render();
 }
@@ -386,17 +387,17 @@ function trCard(r,i){
     ${blk?'':`<div><label>幣別</label><select data-tr="${i}" data-f="cur">${CUR_OPT.map(o=>`<option value="${o[0]}" ${o[0]===r.cur?'selected':''}>${o[1]}</option>`).join('')}</select></div>`}</div>
     <label>${blk?'城市（留空＝所有城市）':'城市'}</label><input list="citysug" data-tr="${i}" data-f="city" value="${esc(r.city)}" maxlength="20">
     ${wk?`<label>星期（可複選）</label><div style="margin:2px 0 6px">${DAYN.map(d=>`<label class="dchk"><input type="checkbox" data-tr="${i}" data-day="${d}" ${r.days.indexOf(d)>=0?'checked':''}> ${d}</label>`).join('')}</div>`:''}
-    <div class="row"><div><label>${wk?'起（空＝今天）':'起'}</label><input type="date" data-tr="${i}" data-f="from" value="${esc(r.from)}"></div><div><label>${wk?'迄（空＝起算往後 90 天）':blk?'迄（空＝只有起那天）':'迄（只有一天可不填）'}</label><input type="date" data-tr="${i}" data-f="to" value="${esc(r.to)}"></div></div>
+    <div class="row"><div><label>${wk?'起（空＝今天）':'起'}</label><input type="date" data-tr="${i}" data-f="from" value="${esc(r.from)}"></div><div><label>${wk?'迄（空＝一直開放到上面設定的天數）':blk?'迄（空＝只有起那天）':'迄（只有一天可不填）'}</label><input type="date" data-tr="${i}" data-f="to" value="${esc(r.to)}"></div></div>
     <div style="margin:8px 0">${['早','午','晚'].map(k=>`<label class="dchk"><input type="checkbox" data-tr="${i}" data-p="${k}" ${p[k]?'checked':''}> ${k}</label>`).join('')}<span class="small">${hint}</span></div>
     <button class="btn sm" data-act="trup" data-i="${i}" ${i===0?'disabled':''} aria-label="上移">↑</button> <button class="btn sm" data-act="trdown" data-i="${i}" ${i===TR.rows.length-1?'disabled':''} aria-label="下移">↓</button> <button class="btn sm del" data-act="trdel" data-i="${i}">刪除</button></div>`;
 }
 function trPreviewHtml(){
   const pv=TR.preview;if(!pv)return '';
-  const today=ymd(new Date()),lim=ymd(addDays(new Date(),59)),map={};let cities=0;
+  const nd=pv.openDays||60,today=ymd(new Date()),lim=ymd(addDays(new Date(),nd-1)),map={};let cities=0;
   pv.trips.forEach(t=>{cities++;t.when.forEach(w=>{for(let d=pdate(w.d),z=pdate(w.to||w.d);d<=z;d=addDays(d,1)){const k=ymd(d);if(k<today||k>lim)continue;(map[k]=map[k]||[]).push({c:t.city,n:w.note||'全天'})}})});
   const days=Object.keys(map).sort();
-  let h=`<div class="card"><h2 style="margin-top:0">朋友實際會看到的日期（未來 60 天）</h2><p class="small">這是用你現在畫面上的規則算出來的（包含還沒儲存的修改）。灰色的日子朋友看不到，要約只能請你另外安排。</p>`;
-  if(!days.length)return h+'<p>未來 60 天沒有任何開放的日期，請檢查上面的規則。</p></div>';
+  let h=`<div class="card"><h2 style="margin-top:0">朋友實際會看到的日期（未來 ${nd} 天）</h2><p class="small">這是用你現在畫面上的規則和天數算出來的（包含還沒儲存的修改）。沒列出來的日子朋友看不到，要約只能請你另外安排。</p>`;
+  if(!days.length)return h+`<p>未來 ${nd} 天沒有任何開放的日期，請檢查上面的規則。</p></div>`;
   h+=`<p class="small">共 ${days.length} 天有開放。</p>`+days.map(k=>`<div class="pvday"><b>${esc(fmtDay(k))}</b> ${map[k].map(x=>`<span class="chip">${esc(x.c)}　${esc(x.n)}</span>`).join('')}</div>`).join('');
   return h+'</div>';
 }
@@ -404,26 +405,36 @@ function viewTrips(){
   if(!TR.loaded)return '<p class="small">載入中…</p>';
   let h=`<p class="small">這裡就是朋友在邀請卡上看到的「你會在哪些城市、哪些日期」。三種規則：<b>開放區間</b>（某城市某幾天）、<b>每週固定</b>（例如台北每週三、五晚上）、<b>不開放</b>（扣掉某幾天或某個時段）。時段都不勾＝全天。改完請先按「預覽」確認，再按「儲存」。</p>
   <datalist id="citysug">${CITY_SUG.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="card"><label for="opendays" style="margin-top:0">朋友可以預約未來幾天內的日期</label>
+  <input type="number" id="opendays" min="7" max="400" step="1" inputmode="numeric" value="${esc(TR.openDays)}" style="max-width:8em"> <span class="small">天（預設 60，約兩個月；系統每天自動往後滾動，不用每月手動延長。範圍 7～400）</span></div>
   <p><button class="btn pri" data-act="trsave">儲存</button> <button class="btn" data-act="trpreview">預覽朋友會看到的日期</button> <span class="small" id="trstate">${TR.dirty?'還沒儲存':''}</span></p>
   <p><button class="btn sm" data-act="tradd" data-t2="range">＋ 新增區間</button> <button class="btn sm" data-act="tradd" data-t2="weekly">＋ 新增每週固定</button> <button class="btn sm" data-act="tradd" data-t2="block">＋ 新增不開放日</button> <button class="btn sm" data-act="trimport">匯入目前邀請卡預設行程</button></p>
   <div id="trpv">${trPreviewHtml()}</div>`;
   if(!TR.rows.length)h+='<p class="small">還沒有行程。可以按「＋ 新增…」，或「匯入目前邀請卡預設行程」。</p>';
   return h+TR.rows.map(trCard).join('');
 }
+function readDays(){
+  const v=String(document.getElementById('opendays').value).trim(),n=Number(v);
+  if(v===''||!isFinite(n)||n!==Math.floor(n)||n<7||n>400){toast('開放天數請填 7 到 400 之間的整數（想盡量多開放就填 400）');return 0}
+  return n;
+}
 async function saveTrips(){
   const bad=trCheck();if(bad){toast(bad);return}
-  try{const r=await call('saveTrips',trOut());TR.rows=r.rows.map(trRow);TR.dirty=false;TR.preview=null;render();toast('行程已儲存，邀請卡會讀取最新的')}
+  const nd=readDays();if(!nd)return;
+  try{const g=await call('saveSettings',nd);TR.openDays=g.openDays;const r=await call('saveTrips',trOut());TR.rows=r.rows.map(trRow);TR.dirty=false;TR.preview=null;render();toast('行程已儲存，邀請卡會讀取最新的')}
   catch(e){toast('儲存失敗：'+e.message)}
 }
 async function previewTrips(){
   const bad=trCheck();if(bad){toast(bad);return}
-  try{const r=await call('previewTrips',trOut());TR.preview=r;render();const el=document.getElementById('trpv');if(el)el.scrollIntoView({block:'start'})}
+  const nd=readDays();if(!nd)return;
+  try{const r=await call('previewTrips',trOut(),nd);r.openDays=nd;TR.preview=r;render();const el=document.getElementById('trpv');if(el)el.scrollIntoView({block:'start'})}
   catch(e){toast('預覽失敗：'+e.message)}
 }
 document.addEventListener('input',e=>trEdit(e));
 document.addEventListener('change',e=>trEdit(e));
 function trEdit(e){
-  const t=e.target;if(!t.dataset||t.dataset.tr===undefined)return;
+  const t=e.target;if(t&&t.id==='opendays'){TR.openDays=t.value;TR.dirty=true;const st0=document.getElementById('trstate');if(st0)st0.textContent='還沒儲存';return}
+  if(!t.dataset||t.dataset.tr===undefined)return;
   const r=TR.rows[+t.dataset.tr];if(!r)return;
   if(t.dataset.p){const p=notePs(r.note);p[t.dataset.p]=t.checked;r.note=psNote(p);if(e.type==='change')render()}
   else if(t.dataset.day){const a=r.days.filter(x=>x!==t.dataset.day);if(t.checked)a.push(t.dataset.day);r.days=DAYN.filter(d=>a.indexOf(d)>=0)}
