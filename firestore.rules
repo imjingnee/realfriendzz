@@ -12,7 +12,37 @@ service cloud.firestore {
         && request.resource.data.message is string && request.resource.data.message.size() <= 2000;
       allow read, update, delete: if false;
     }
-    // 其他集合（含主遊戲）預設全部拒絕；主遊戲規則之後再依 docs/security-rules-plan.md 補上
+    // 主遊戲房間：5 位數房間碼。已（匿名）登入者可以建立房間、讀取、寫入座位與同步狀態；
+    // 房間本身建立後不能改，也不能列出所有房間。欄位與大小有限制。玩完的結果不放在這裡，改送到後台試算表。
+    match /rooms/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && code.matches('^[0-9]{5}$')
+        && request.resource.data.keys().hasOnly(['created','event','mode'])
+        && request.resource.data.created is number
+        && request.resource.data.event is string && request.resource.data.event.size() <= 60
+        && request.resource.data.mode in ['online','offline'];
+      allow update, delete: if false;
+      match /seats/{seat} {
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null
+          && seat in ['a','b']
+          && request.resource.data.keys().hasOnly(['p','f','ts'])
+          && request.resource.data.p is map && request.resource.data.f is map
+          && request.resource.data.ts is number;
+        allow delete: if false;
+      }
+      match /sync/{doc} {
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null
+          && doc == 's'
+          && request.resource.data.keys().hasOnly(['step','rv','talk','tcat','ts'])
+          && request.resource.data.rv is list && request.resource.data.rv.size() <= 20;
+        allow delete: if false;
+      }
+    }
+    // 其他集合預設全部拒絕
     match /{document=**} {
       allow read, write: if false;
     }

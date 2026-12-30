@@ -110,6 +110,7 @@ pre{white-space:pre-wrap;margin:4px 0;font:inherit}
     <button data-t="cal" class="on">排程日曆</button>
     <button data-t="tb">飯局</button>
     <button data-t="trip">我的行程</button>
+    <button data-t="game">遊戲場次</button>
     <button data-t="rep">所有回覆</button>
     <button data-t="roster">誰還沒填</button>
     <button id="reload">重新整理</button>
@@ -125,6 +126,7 @@ const isHttp=u=>{const t=String(u||'').toLowerCase();return t.indexOf('http:'+SL
 const API='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
 let KEY='';try{KEY=localStorage.getItem('adminKey')||''}catch(e){}
 let D={rows:[],roster:[],missing:[],tables:[]},tab='cal',cur=null,TB=null,CF=null,SG=[];
+let GM={rows:[],loaded:false,loading:false,onlyConsent:false};
 let TR={rows:[],loaded:false,loading:false,dirty:false,preview:null,openDays:60};
 const DEFAULT_TRIPS=[{"city":"台北","from":"2026-12-06","to":"","note":"午、晚","cur":"TW"},{"city":"台北","from":"2026-12-07","to":"2026-12-09","note":"晚上","cur":"TW"},{"city":"台北","from":"2026-12-27","to":"","note":"早、午","cur":"TW"},{"city":"台北","from":"2026-12-30","to":"2026-12-31","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-01","to":"2027-01-03","note":"早、午、晚","cur":"TW"},{"city":"台北","from":"2027-01-04","to":"2027-01-06","note":"晚上","cur":"TW"},{"city":"台北","from":"2027-01-08","to":"2027-01-09","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-28","to":"","note":"早、午、晚","cur":"TW"},{"city":"台南／高雄","from":"2026-12-29","to":"","note":"早、午","cur":"TW"},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"中午","cur":""},{"city":"吉隆坡","from":"2026-12-11","to":"","note":"晚上","cur":""},{"city":"吉隆坡","from":"2026-12-12","to":"","note":"早上","cur":""},{"city":"吉隆坡","from":"2026-12-25","to":"","note":"午、晚","cur":""},{"city":"關丹","from":"2026-12-17","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-18","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-19","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-20","to":"","note":"晚上","cur":""},{"city":"關丹","from":"2026-12-21","to":"","note":"早上","cur":""},{"city":"馬六甲","from":"2026-12-22","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-23","to":"","note":"早、午、晚","cur":""},{"city":"古來","from":"2026-12-24","to":"","note":"早、午、晚","cur":""}];
 const $=s=>document.querySelector(s);
@@ -141,7 +143,7 @@ async function call(fn,...a){
   else if(fn==='saveTable'){body.t=a[0]}
   else if(fn==='saveTrips'||fn==='previewTrips'){body.rows=a[0];if(fn==='previewTrips')body.openDays=a[1]}
   else if(fn==='saveSettings'){body.openDays=a[0]}
-  else if(fn==='deleteTable'){body.id=a[0]}
+  else if(fn==='deleteTable'||fn==='deleteGame'){body.id=a[0]}
   let res;
   try{res=await fetch(API,{method:'POST',body:JSON.stringify(body)})}catch(e){throw new Error('連不上伺服器，請檢查網路後再試')}
   let j;try{j=await res.json()}catch(e){throw new Error('伺服器回應格式不對，請確認後台已用「新版本」重新部署')}
@@ -173,8 +175,9 @@ function render(){
   const total=D.rows.length,conf=D.rows.filter(r=>r.status==='已確認').length;
   $('#sum').textContent=`已收到 ${total} 份回覆，已確認 ${conf} 位，待安排 ${total-conf} 位`+(D.roster.length?`，名單上還沒填：${D.missing.length} 位`:'');
   document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#view').innerHTML=tab==='cal'?viewCal():tab==='tb'?viewTables():tab==='trip'?viewTrips():tab==='rep'?viewRep():viewRoster();
+  $('#view').innerHTML=tab==='cal'?viewCal():tab==='tb'?viewTables():tab==='trip'?viewTrips():tab==='game'?viewGames():tab==='rep'?viewRep():viewRoster();
   if(tab==='trip'&&!TR.loaded&&!TR.loading)loadTrips();
+  if(tab==='game'&&!GM.loaded&&!GM.loading)loadGames();
   if(tab==='cal'&&CV.mode==='week'&&CV.sc){CV.sc=false;const w=document.querySelector('.wkscroll');
     if(w&&w.scrollWidth>w.clientWidth){const cw=(w.scrollWidth-40)/7;w.scrollLeft=Math.max(0,(pdate(CV.a).getDay())*cw-4)}}
 }
@@ -362,6 +365,42 @@ function notePs(n){n=n||'';return {'早':/早/.test(n),'午':/午/.test(n),'晚'
 function psNote(o){const a=['早','午','晚'].filter(k=>o[k]);return a.join('、')}
 const trRow=x=>({type:x.type||'range',city:x.city||'',from:x.from||'',to:x.to||'',note:x.note||'',cur:x.cur||'',days:Array.isArray(x.days)?x.days.slice():[]});
 function trNew(type){return trRow({type:type})}
+async function loadGames(){
+  GM.loading=true;
+  try{const r=await call('listGames');GM.rows=r.rows||[];GM.loaded=true}
+  catch(e){toast('載入遊戲場次失敗：'+e.message+'（若剛更新，請到 Apps Script 用「新版本」重新部署）')}
+  GM.loading=false;if(tab==='game')render();
+}
+const bothYes=g=>g.consent==='是／是';
+function gameList(){return GM.onlyConsent?GM.rows.filter(bothYes):GM.rows}
+function gmReact(rx){return Object.keys(rx||{}).map(k=>{const v=rx[k]||{};return (v.e||'')+(v.t?'「'+v.t+'」':'')+'（'+k+'）'}).join(' ')}
+function viewGames(){
+  if(!GM.loaded)return '<p class="small">載入中…</p>';
+  const L=gameList(),mean=L.length?Math.round(L.reduce((a,g)=>a+(+g.score||0),0)/L.length):0;
+  return `<div class="card"><b>${L.length}</b> 場　·　平均默契 <b>${mean}</b>　·　兩位都同意展出 <b>${GM.rows.filter(bothYes).length}</b> 場
+  <p><label><input type="checkbox" data-act="gmconsent" ${GM.onlyConsent?'checked':''}> 只顯示兩位都同意展出的場次</label></p>
+  <p><button class="btn pri" data-act="gmcsv" ${L.length?'':'disabled'}>下載 CSV</button> <button class="btn" data-act="gmreload">重新載入</button></p>
+  <p class="small">玩家的回答是個人資料，下載後請妥善保管，不要上傳到 GitHub。</p></div>`+
+  (L.length?L.map(g=>{const fb=Object.keys(g.fb||{}).map(k=>((g.fb[k].len||'')+' '+(g.fb[k].fun||'')).trim()).filter(Boolean).join(' ／ ');
+    return `<div class="card"><b>${esc(g.a)} × ${esc(g.b)}</b> <span class="small">${g.ts?new Date(g.ts).toLocaleString('zh-TW'):''}${g.event?'　·　'+esc(g.event):''}　·　${esc(g.mode)}</span>
+    <div class="small">默契 ${esc(g.score)}　·　同意展出：${esc(g.consent)}　·　同意研究：${esc(g.research)}</div>
+    ${fb?`<div class="small">回饋：${esc(fb)}</div>`:''}${gmReact(g.rx)?`<div class="small">反應：${esc(gmReact(g.rx))}</div>`:''}
+    <p><button class="btn sm del" data-act="gmdel" data-id="${esc(g.id)}">刪除</button></p></div>`}).join(''):'<p class="small">還沒有紀錄。有人玩完一場就會出現。</p>');
+}
+function gmCsv(){
+  const L=gameList().filter(g=>g.h&&g.h.length);if(!L.length)return;
+  const h=L[0].h,iL=h.indexOf('回饋_長度'),iF=h.indexOf('回饋_最有趣'),iR=h.indexOf('反應與評論');
+  const rows=[];
+  L.forEach(g=>(g.r||[]).forEach((row,i)=>{
+    const x=row.slice(),k=String(i),f=(g.fb||{})[k]||{},rx=(g.rx||{})[k]||{};
+    if(iL>=0)x[iL]=f.len||'';if(iF>=0)x[iF]=f.fun||'';
+    if(iR>=0)x[iR]=Object.keys(rx).map(q=>q+':'+(rx[q].e||'')+(rx[q].t?'「'+rx[q].t+'」':'')).join('；');
+    rows.push(x);
+  }));
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv='\ufeff'+[h,...rows].map(r=>r.map(q).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='we-see-each-other.csv';document.body.appendChild(a);a.click();a.remove();
+}
 async function loadTrips(){
   TR.loading=true;
   try{const r=await call('listTrips');TR.rows=r.rows.map(trRow);try{const g=await call('getSettings');TR.openDays=g.openDays}catch(e2){}TR.loaded=true;TR.dirty=false}
@@ -634,6 +673,10 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act;
   if(a==='del')delRow(b.dataset.id,false);
+  if(a==='gmconsent'){GM.onlyConsent=b.checked;render();return}
+  if(a==='gmreload'){GM.loaded=false;render();return}
+  if(a==='gmcsv'){gmCsv();return}
+  if(a==='gmdel'){if(!confirm('確定要刪除這一場的紀錄嗎？試算表上的這一列會被刪掉，刪掉就回不來了。'))return;try{const r=await call('deleteGame',b.dataset.id);GM.rows=r.rows||[];render();toast('已刪除')}catch(err){toast('刪除失敗：'+err.message)}return}
   if(a==='tradd'){TR.rows.push(trNew(b.dataset.t2||'range'));TR.dirty=true;render()}
   if(a==='trpreview')previewTrips();
   if(a==='trdel'){const i=+b.dataset.i;if(confirm('刪除第 '+(i+1)+' 段行程？（按「儲存」之後才會真的生效）')){TR.rows.splice(i,1);TR.dirty=true;render()}}
