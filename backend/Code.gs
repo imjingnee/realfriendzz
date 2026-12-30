@@ -407,7 +407,7 @@ function remindText_(t, mem, r) {
 function sendReminders() {
   const plan = remindPlan_(tomorrow_());
   if (!plan.length) return;
-  const report = [];
+  const report = [], htmlParts = [], todo = [];
   plan.forEach(p => {
     const failed = [];
     p.send.forEach(r => {
@@ -418,12 +418,20 @@ function sendReminders() {
     });
     // 一律標記已提醒（隔天就不是「明天」了，不會重試）；寄失敗的人會列在摘要信，請你自己傳
     tableSheet_().getRange(p.t.row, TCOL['已提醒'] + 1).setValue(remindKey_(p.t));
+    p.manual.concat(p.send.filter(r => failed.indexOf(r.name) >= 0)).forEach(r => todo.push({ r: r, text: remindText_(p.t, p.mem, r) }));
     report.push(dayLabel_(p.t.date) + ' ' + p.t.start + ' ' + p.t.place + '\n  已寄：' + (p.send.length - failed.length) + ' 封' +
       (failed.length ? '\n  寄失敗（請你自己傳）：' + failed.join('、') : '') +
       (p.manual.length ? '\n  沒有 Email，請你自己傳：' + p.manual.map(r => r.name + (r.ig ? '（IG ' + r.ig + '）' : '')).join('、') : '') +
       (p.out.length ? '\n  已回不來，沒寄：' + p.out.map(r => r.name).join('、') : ''));
   });
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '【飯局】明天見面提醒已處理', report.join('\n\n') + '\n\n後台：' + adminUrl_());
+  const me = Session.getEffectiveUser().getEmail();
+  const plain = report.join('\n\n') + (todo.length ? '\n\n===== 請你自己傳給這些人 =====\n' + todo.map(x => '\n【' + x.r.name + (x.r.ig ? '｜IG ' + x.r.ig : '') + '】\n' + x.text).join('\n') : '') + '\n\n後台：' + adminUrl_();
+  const html = '<div style="font-family:sans-serif;line-height:1.7;color:#3A2A18">' + htmlEsc_(report.join('\n\n')).replace(/\n/g, '<br>') +
+    (todo.length ? '<h3>請你自己傳給這些人（點一下訊息框、全選後複製貼上）</h3>' + todo.map(x =>
+      '<p style="margin:14px 0 4px"><b>' + htmlEsc_(x.r.name) + '</b>' + (x.r.ig ? '　<a href="https://www.instagram.com/' + encodeURIComponent(x.r.ig.replace(/^@/, '')) + '/">開 IG</a>' : '') + '</p>' +
+      '<div style="background:#FFF6E5;border:1px solid #E2CFA8;border-radius:8px;padding:12px;white-space:pre-wrap;-webkit-user-select:all;user-select:all">' + htmlEsc_(x.text) + '</div>').join('') : '') +
+    '<p><a href="' + htmlEsc_(adminUrl_()) + '">開啟後台</a></p></div>';
+  MailApp.sendEmail({ to: me, subject: '【飯局】明天見面提醒已處理' + (todo.length ? '（有 ' + todo.length + ' 位要你自己傳）' : ''), body: plain, htmlBody: html });
 }
 /** 只在紀錄裡列出明天會提醒誰，不寄任何信 */
 function previewReminders() {
