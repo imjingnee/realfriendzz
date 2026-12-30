@@ -145,7 +145,10 @@ const SCN=[
 const WORDS=['幽默','細心','有主見','愛思考','溫柔','直接','熱情','安靜','慢熱','隨性','可靠','完美主義','敏感','愛操心','獨立','固執','神祕','害羞','有創意','感性','理性','好說話','有行動力','很真實','好奇','務實','浪漫','謹慎','率真','樂觀','穩重','善良','冷靜','愛玩','有責任感','重感情','低調','愛笑','細膩','果斷'];
 const EMOJIS=['🤴','🦊','🌹','👑','🎩','🍷','💼','🏮','🗺️'];
 const EMO_LABEL={'🤴':'小王子','🦊':'狐狸','🌹':'玫瑰','👑':'國王','🎩':'虛榮的人','🍷':'酒鬼','💼':'商人','🏮':'點燈人','🗺️':'地理學家'};
-const ARTIFACT_URL='https://claude.ai/artifact/Qq4HnZuroqKNttdAEQoviq';
+const ARTIFACT_URL='https://imjingnee.github.io/realfriendzz/';
+/* 同步用 Firebase（和邀請卡同一個專案）；玩完的結果另外送到後台試算表，在 /admin/ 的「遊戲場次」看 */
+const SHEET_URL='https://script.google.com/macros/s/AKfycbziZIBySs9FOaiKcR0Tqv4u-J9F1LzAQjUGi5O27WyNfTdQXwfBS7ca6VO-3xLrv4o7/exec';
+const FIREBASE_CONFIG={apiKey:"AIzaSyDTdfkDYqruftnP8PSI0fZMyevxMuauBuo",authDomain:"realfriendzz.firebaseapp.com",projectId:"realfriendzz",storageBucket:"realfriendzz.firebasestorage.app",messagingSenderId:"891568132632",appId:"1:891568132632:web:caea74823784a38bd0e96d"};
 const STATUS=['忙碌中','放空中','充電中','正在探索','剛好很開心','有點累'];
 const INTERESTS=['閱讀','電影','音樂','旅行','美食','運動','創作','學術','遊戲','咖啡','散步','社會議題'];
 const TOPICS=['人生選擇','工作職涯','創作靈感','社會議題','感情關係','好吃好玩','近期煩惱','夢想計畫'];
@@ -188,7 +191,7 @@ let S=fresh();
 function fresh(){return {rmode:'',mode:'home',step:0,steps:[],me:-1,code:'',created:0,players:[newP(),newP()],flags:[{},{}],myF:{profileDone:false,done:false},seen:{a:false,b:false},
   inv:'',revStep:0,rv:Array(SCN.length).fill(false),talk:0,tcat:'all',draft:{},fb:{len:'',fun:'',sent:false},admin:false,onlyConsent:false,err:'',joinErr:'',busy:false,saved:false,rec:null,unsubs:[]}}
 const LOCAL=[];
-let DB=null,CAN=false,WRITE=null,DBSTATE='checking',dlOK=false;
+let DB=null,DBSTATE='checking';
 let lock=false,wq=Promise.resolve();
 const queue=fn=>{wq=wq.then(fn).catch(()=>{});return wq};
 
@@ -257,8 +260,7 @@ function render(keep){
   const y=window.scrollY;
   const app=document.getElementById('app');
   let html;
-  if(S.admin)html=sAdmin();
-  else if(S.mode==='home')html=sHome();
+  if(S.mode==='home')html=sHome();
   else if(S.mode==='reveal')html=barHTML(5,Math.round(S.revStep/(REV.length-1)*100))+errBox()+screen(REV[S.revStep]);
   else{const st=S.steps[S.step];html=barHTML(st.ph,Math.round(S.step/(S.steps.length-1)*100))+errBox()+screen(st)}
   app.innerHTML=html;
@@ -298,21 +300,18 @@ function sHome(){
   <h1 class="center">我們怎麼看彼此</h1>
   <p class="sub center">先認識自己，再猜猜對方，最後看「我以為的」和「你看到的」差在哪。<br>你們現在是怎麼玩？</p>
   <button class="opt" data-a="hm" data-v="online" style="margin-top:18px"><b>🌐 線上玩</b><br><span class="small">兩個人在不同的地方、不同的時間。各自找時間做完，再回來看結果、留表情和評論，不需要同時在線。</span></button>
-  <button class="opt" data-a="hm" data-v="offline"><b>🤝 線下玩</b><br><span class="small">兩個人在同一個空間。各自用手機先做完測試，再一起看結果、抽對話卡，面對面聊。</span></button>
-  <div class="center"><button class="link" data-a="admin">後台</button></div>`;
+  <button class="opt" data-a="hm" data-v="offline"><b>🤝 線下玩</b><br><span class="small">兩個人在同一個空間。各自用手機先做完測試，再一起看結果、抽對話卡，面對面聊。</span></button>`;
   const on=HOMEMODE==='online';
   let st='';
-  const diag=`<p class="small">診斷：資料庫${DB?'已連線':'未連線'}　寫入權限：${WRITE===true?'有':WRITE===false?'沒有':'未知'}　編輯者：${CAN?'是':'否'}</p>`;
   if(DBSTATE==='checking')st='<p class="notice">正在連線…</p>';
-  else if(DBSTATE==='none'||!DB)st='<p class="notice" style="color:var(--no)">目前連不上同步服務。需要用已登入 claude.ai 的瀏覽器開啟這個連結，且對這個頁面有「貢獻者」以上權限。</p>';
-  else if(WRITE===false)st='<p class="notice" style="color:var(--no)">你目前的權限無法寫入資料，無法建立或加入房間。請把頁面分享權限設為「貢獻者」。</p>';
-  const off=(DBSTATE!=='ok'||!DB||WRITE===false||S.busy)?'disabled':'';
+  else if(DBSTATE==='none'||!DB)st='<p class="notice" style="color:var(--no)">目前連不上同步服務，請檢查網路後重新整理頁面。</p>';
+  const off=(DBSTATE!=='ok'||!DB||S.busy)?'disabled':'';
   return `<div class="top"><button class="link" data-a="hm" data-v="">← 重新選擇玩法</button></div>
   <h1>${on?'🌐 線上玩':'🤝 線下玩'}</h1>
   <div class="card"><p class="small" style="margin:0">${on
     ?'你們不用同時在線。流程是：<b>自我介紹 → 心理測驗 → 猜猜看 → 關係</b>，各自找時間做完；兩個人都完成後，各自打開結果、留言，慢慢對答案。請記下房間碼，之後回來用。'
     :'你們在同一個空間，各自拿自己的手機。流程是：<b>自我介紹 → 心理測驗 → 猜猜看 → 關係</b>，各自先做完；兩個人都完成後，手機會<b>同步揭曉</b>，接著抽對話卡，放下手機面對面聊。'}</p></div>
-  ${st}${diag}${S.joinErr?`<p class="notice" style="color:var(--no)">${esc(S.joinErr)}</p>`:''}
+  ${st}${S.joinErr?`<p class="notice" style="color:var(--no)">${esc(S.joinErr)}</p>`:''}
   <h2>我是第一位：建立房間</h2>
   <input type="text" id="ev" data-f="event" maxlength="30" placeholder="場次名稱（選填），例如：十月讀書會" value="${esc(EVENT)}">
   <button class="btn" data-a="create" ${off}>建立房間</button>
@@ -321,12 +320,11 @@ function sHome(){
   <button class="btn ghost" data-a="join" ${off}>加入房間</button>
   <h2>回到已經開始的房間</h2>
   <p class="small">輸入上面的房間碼，選你是第幾位，就會回到你的進度。</p>
-  <div class="row"><button class="chip" data-a="resume" data-v="0" ${off}>我是第一位</button><button class="chip" data-a="resume" data-v="1" ${off}>我是第二位</button></div>
-  <div class="center"><button class="link" data-a="admin">後台</button></div>`;
+  <div class="row"><button class="chip" data-a="resume" data-v="0" ${off}>我是第一位</button><button class="chip" data-a="resume" data-v="1" ${off}>我是第二位</button></div>`;
 }
 function inviteText(){
   const on=S.rmode==='online';
-  return `我邀請你一起玩《我們怎麼看彼此》🃏（${on?'線上玩，不用同時在線':'線下玩，我們面對面'}）\n1. 用已登入 claude.ai 的瀏覽器打開：${ARTIFACT_URL}\n2. 選「${on?'線上玩':'線下玩'}」→「加入房間」\n3. 輸入房間碼：${S.code}`;
+  return `我邀請你一起玩《我們怎麼看彼此》🃏（${on?'線上玩，不用同時在線':'線下玩，我們面對面'}）\n1. 打開連結：${ARTIFACT_URL}\n2. 選「${on?'線上玩':'線下玩'}」→「加入房間」\n3. 輸入房間碼：${S.code}`;
 }
 function inviteBox(){
   const t=inviteText(),enc=encodeURIComponent(t);
@@ -576,10 +574,10 @@ function reactBox(key){
 }
 function pushReacts(){
   pushSeat();
-  if(!DB||!S.rec)return;
+  if(!S.rec)return;
   const rec=S.rec,me=S.me,data={sid:rec.sid,seat:me,reacts:S.players[me].reacts||{}};
   RX[rec.sid+'-'+me]=data;
-  queue(async()=>{try{await DB.doc('reactions/'+rec.sid+'-'+me).set(data)}catch(_){}});
+  sheetPost({action:'gameExtra',sid:rec.sid,seat:me,kind:'rx',data:data.reacts});
 }
 function typing(){const a=document.activeElement;return !!(a&&a.dataset&&a.dataset.f==='rtext')}
 
@@ -595,42 +593,13 @@ function sREnd(){
   <label>整體長度</label>${fbChips('len',['太長','剛好','可以再多一點'])}
   <label>最有趣的環節</label>${fbChips('fun',['心理測驗','猜猜看','形容詞三區','對話卡'])}
   <button class="btn sm" data-a="fbsend" ${S.fb.sent?'disabled':''}>${S.fb.sent?'已送出，謝謝':'送出回饋'}</button></div>
-  <button class="btn" data-a="restart">離開房間，回首頁</button>
-  <div class="center"><button class="link" data-a="admin">後台</button></div>`;
+  <button class="btn" data-a="restart">離開房間，回首頁</button>`;
 }
 
-/* ===== 後台 ===== */
-let REMOTE=[],FB={},RX={};
-function allRecs(){
-  const m=new Map();
-  [...REMOTE,...LOCAL].forEach(r=>m.set(r.sid,r));
-  return [...m.values()].sort((a,b)=>b.ts-a.ts);
-}
+/* ===== 結果整理（後台「遊戲場次」會用到的 CSV 欄位） ===== */
+let FB={},RX={};
 const fbOf=(r,g)=>FB[r.sid+'-'+g]||{};
-function sAdmin(){
-  let recs=allRecs();
-  if(S.onlyConsent)recs=recs.filter(r=>r.players.every(p=>p.cs));
-  const msg=!DB?'目前沒有資料庫連線，只顯示這次開啟頁面後在本機玩的紀錄。':(CAN?'已連線資料庫：顯示所有場次。':'你不是這個頁面的編輯者，只能看到本機紀錄。');
-  if(DB&&!CAN)recs=recs.filter(r=>LOCAL.some(l=>l.sid===r.sid));
-  const mean=recs.length?Math.round(avg(recs.map(r=>r.scores.combined))):0;
-  const miss=SCN.map((q,i)=>{let n=0,d=0;recs.forEach(r=>{[0,1].forEach(g=>{d++;if(r.players[g].guessScn[i]!==r.players[1-g].scn[i])n++})});return {q:q.short,rate:d?Math.round(n/d*100):0}});
-  return `<div class="top"><button class="link" data-a="back">← 返回</button></div>
-  <h1>後台</h1><p class="notice">${msg}</p>
-  <div class="stat"><div><b>${recs.length}</b>場次</div><div><b>${mean}</b>平均默契</div><div><b>${recs.filter(r=>r.players.every(p=>p.cs)).length}</b>同意展出</div></div>
-  <label class="check"><input type="checkbox" data-f="onlyConsent" ${S.onlyConsent?'checked':''}> 只顯示兩位都同意展出的場次</label>
-  <h2>最常猜錯的題目</h2>
-  ${miss.map(m=>`<div class="small">${esc(m.q)}　${m.rate}%</div><div class="pbar"><i style="width:${m.rate}%"></i></div>`).join('')}
-  <h2>場次列表</h2>
-  ${recs.length?recs.map(r=>{const f=[0,1].map(g=>fbOf(r,g)).filter(x=>x.len||x.fun).map(x=>esc((x.len||'')+' '+(x.fun||''))).join(' ／ ');
-    return `<div class="card"><b>${esc(r.players[0].emoji)} ${esc(r.players[0].name)} × ${esc(r.players[1].emoji)} ${esc(r.players[1].name)}</b>
-    <div class="small">${new Date(r.ts).toLocaleString('zh-TW')}${r.event?'　·　'+esc(r.event):''}　·　${r.mode==='online'?'🌐 線上':'🤝 線下'}</div>
-    <div class="small">默契 ${r.scores.combined}（${esc(r.players[0].name)}→${r.scores.a}，${esc(r.players[1].name)}→${r.scores.b}）</div>
-    ${f?`<div class="small">回饋：${f}</div>`:''}
-    ${[0,1].map(g=>reactText((RX[r.sid+'-'+g]||{}).reacts)?`<div class="small">${esc(r.players[g].name)} 的反應：${esc(reactText((RX[r.sid+'-'+g]||{}).reacts))}</div>`:'').join('')}</div>`}).join(''):'<p class="small">還沒有紀錄。玩完一場就會出現。</p>'}
-  <button class="btn" data-a="csv" ${recs.length&&dlOK?'':'disabled'}>匯出 CSV</button>
-  ${dlOK?'':'<p class="small">此環境無法下載檔案，CSV 匯出已停用。</p>'}`;
-}
-function csvOf(recs){
+function csvParts(recs){
   const h=['時間','場次','玩家','暱稱','狀態','興趣','想聊話題','一句話','同意研究','同意展出',
     ...DIMS.map(d=>'自評_'+d.n),'自選形容詞',...SCN.map(q=>'自答_'+q.short),
     ...DIMS.map(d=>'猜對方_'+d.n),...SCN.map(q=>'猜對方_'+q.short),'猜對方形容詞',
@@ -643,8 +612,36 @@ function csvOf(recs){
       ...p.guessDims,...p.guessScn.map((v,i)=>SCN[i].opts[v]),p.guessWords.join('、'),
       ...REL.map(x=>x.o[p.rel[x.k]]),r.mode==='online'?'線上':'線下',r.scores.hit[g],g?r.scores.b:r.scores.a,r.scores.combined,f.len||'',f.fun||'',reactText((RX[r.sid+'-'+g]||{}).reacts),r.bank||'v1',mbtiOf(p.dims)]);
   }));
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  return '\ufeff'+[h,...rows].map(r=>r.map(q).join(',')).join('\r\n');
+  return {h,rows};
+}
+/* 送到後台試算表（失敗就算了，不影響遊戲）。用純文字送出，避免瀏覽器的跨網域預檢 */
+function sheetPost(o){
+  if(!SHEET_URL)return;
+  queue(async()=>{try{await fetch(SHEET_URL,{method:'POST',body:JSON.stringify(o)})}catch(_){}});
+}
+function saveToSheet(rec){
+  const {h,rows}=csvParts([rec]);
+  sheetPost({action:'saveGame',sid:rec.sid,ts:rec.ts,event:rec.event||'',mode:rec.mode,
+    names:rec.players.map(p=>p.name),emojis:rec.players.map(p=>p.emoji),
+    consent:rec.players.map(p=>!!p.cs),research:rec.players.map(p=>!!p.cr),
+    score:rec.scores.combined,csv:{h,rows}});
+}
+/* Firebase 轉接：把 Firestore 包成遊戲原本用的簡單介面（doc().get/set/onSnapshot、collection().onSnapshot） */
+async function initFirebase(){
+  const B='https://www.gstatic.com/firebasejs/13.4.0/';
+  const [{initializeApp},{getAuth,signInAnonymously},F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+  const app=initializeApp(FIREBASE_CONFIG);
+  await signInAnonymously(getAuth(app));
+  const fs=F.getFirestore(app);
+  const wrap=x=>({id:x.id,exists:x.exists(),data:()=>x.data()});
+  return {
+    doc:path=>{const r=F.doc(fs,path);return {
+      get:async()=>wrap(await F.getDoc(r)),
+      set:d=>F.setDoc(r,d),
+      onSnapshot:(ok,err)=>F.onSnapshot(r,x=>ok(wrap(x)),err)}},
+    collection:path=>{const r=F.collection(fs,path);return {
+      onSnapshot:(ok,err)=>F.onSnapshot(r,x=>ok({docs:x.docs.map(wrap)}),err)}}
+  };
 }
 
 /* ===== 房間與同步 ===== */
@@ -660,7 +657,7 @@ function buildRec(){
 function pushSeat(){
   if(!DB||S.me<0)return;
   const code=S.code,me=S.me,data={p:S.players[me],f:{...S.myF},ts:Date.now()};
-  return queue(async()=>{try{await DB.doc(`rooms/${code}/seats/${seatId(me)}`).set(data)}catch(e){S.err='資料寫入失敗，可能沒有貢獻者權限。';render(true)}});
+  return queue(async()=>{try{await DB.doc(`rooms/${code}/seats/${seatId(me)}`).set(data)}catch(e){S.err='資料寫入失敗，請檢查網路後再試。';render(true)}});
 }
 function pushSync(){
   if(!DB||!S.code||S.rmode!=='offline')return;
@@ -700,7 +697,7 @@ function enterReveal(){
   S.rec=buildRec();LOCAL.push(S.rec);
   if(!S.saved){
     S.saved=true;const rec=S.rec;
-    queue(async()=>{try{await DB.doc('sessions/'+rec.sid).set(rec)}catch(e){}});
+    saveToSheet(rec);
   }
   render(false);
 }
@@ -716,7 +713,7 @@ async function createRoom(){
     S.rmode=HOMEMODE||'offline';S.code=code;S.created=created;S.me=0;S.mode='room';S.steps=buildSteps(0);S.seen.a=true;
     await DB.doc(`rooms/${code}/seats/a`).set({p:S.players[0],f:{},ts:Date.now()});
     subscribe();render(false);
-  }catch(e){S.busy=false;S.joinErr='建立房間失敗（錯誤代碼：'+(e&&e.code||e&&e.message||'未知')+'）。常見原因是這個帳號對頁面沒有寫入權限。';render(true)}
+  }catch(e){S.busy=false;S.joinErr='建立房間失敗（錯誤代碼：'+(e&&e.code||e&&e.message||'未知')+'）。請檢查網路後再試一次。';render(true)}
 }
 async function joinRoom(){
   const code=JOINCODE.replace(/\D/g,'');
@@ -732,7 +729,7 @@ async function joinRoom(){
     EVENT=info.event||'';S.rmode=info.mode||'offline';S.code=code;S.created=info.created||Date.now();S.me=1;S.mode='room';S.steps=buildSteps(1);S.seen.b=true;
     await DB.doc(`rooms/${code}/seats/b`).set({p:S.players[1],f:{},ts:Date.now()});
     subscribe();render(false);
-  }catch(e){S.busy=false;S.joinErr='加入失敗（錯誤代碼：'+(e&&e.code||e&&e.message||'未知')+'）。常見原因是這個帳號對頁面沒有寫入權限。';render(true)}
+  }catch(e){S.busy=false;S.joinErr='加入失敗（錯誤代碼：'+(e&&e.code||e&&e.message||'未知')+'）。請檢查網路後再試一次。';render(true)}
 }
 async function resumeRoom(seat){
   const code=JOINCODE.replace(/\D/g,'');
@@ -769,12 +766,6 @@ function go(n){
 }
 function advance(){if(lock)return;lock=true;setTimeout(()=>{lock=false;go(1)},220)}
 function toggle(arr,v,max){const i=arr.indexOf(v);if(i>=0)arr.splice(i,1);else if(arr.length<max)arr.push(v)}
-async function loadRemote(){
-  if(!DB||!CAN)return;
-  try{const snap=await DB.collection('sessions').get();REMOTE=snap.docs.map(d=>d.data()).filter(x=>x&&x.sid)}catch(e){}
-  try{const rx=await DB.collection('reactions').get();rx.docs.forEach(d=>{const x=d.data();if(x&&x.sid)RX[x.sid+'-'+x.seat]=x})}catch(e){}
-  try{const f=await DB.collection('feedback').get();FB={};f.docs.forEach(d=>{const x=d.data();if(x&&x.sid)FB[x.sid+'-'+x.seat]=x})}catch(e){}
-}
 
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
@@ -811,15 +802,10 @@ document.addEventListener('click',async e=>{
     case 'react':{const R=S.players[S.me].reacts=S.players[S.me].reacts||{};const m=R[d.k]||{};R[d.k]={...m,e:m.e===v?'':v};pushReacts();render(true);break}
     case 'rsend':{const R=S.players[S.me].reacts=S.players[S.me].reacts||{};const m=R[d.k]||{};R[d.k]={...m,t:(S.draft[d.k]||'').trim()};pushReacts();render(true);break}
     case 'restart':leaveRoom();break;
-    case 'admin':S.admin=true;render(false);await loadRemote();render(true);break;
-    case 'back':S.admin=false;render(false);break;
     case 'fb':if(!S.fb.sent){S.fb[d.k]=v;render(true)}break;
     case 'fbsend':
-      if(S.rec&&DB){const rec=S.rec,me=S.me,fb={sid:rec.sid,seat:me,len:S.fb.len,fun:S.fb.fun};queue(async()=>{try{await DB.doc('feedback/'+rec.sid+'-'+me).set(fb)}catch(_){}})}
+      if(S.rec){const rec=S.rec,me=S.me,fb={sid:rec.sid,seat:me,len:S.fb.len,fun:S.fb.fun};FB[rec.sid+'-'+me]=fb;sheetPost({action:'gameExtra',sid:rec.sid,seat:me,kind:'fb',data:{len:fb.len,fun:fb.fun}})}
       S.fb.sent=true;render(true);break;
-    case 'csv':
-      try{const dl=await claude.use('downloads');if(dl)await dl.save({filename:'we-see-each-other.csv',data:csvOf(allRecs().filter(r=>(!S.onlyConsent||r.players.every(p=>p.cs))&&(!DB||CAN||LOCAL.some(l=>l.sid===r.sid))))})}catch(_){}
-      break;
   }
 });
 document.addEventListener('input',e=>{
@@ -834,22 +820,16 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target,f=t.dataset.f;if(!f)return;
   if(f==='cr'||f==='cs')S.players[+t.dataset.p].profile[f]=t.checked;
-  if(f==='onlyConsent'){S.onlyConsent=t.checked;render(true)}
 });
 
 /* ===== 啟動與能力偵測 ===== */
 render(false);
 (async()=>{
   try{
-    if(typeof claude==='undefined'){DBSTATE='none';return}
-    DB=await claude.use('db');
-    const u=await claude.use('user');
-    CAN=u?await u.canEdit():false;
-    WRITE=u?await u.can('data.write'):null;
-    const dl=await claude.use('downloads');dlOK=!!dl;
-    DBSTATE=DB?'ok':'none';
+    DB=await initFirebase();
+    DBSTATE='ok';
   }catch(e){DBSTATE='none'}
-  if(S.mode==='home'&&!S.admin)render(true);
+  if(S.mode==='home')render(true);
 })();
 </script>
 </body>

@@ -25,6 +25,10 @@ const TRIP_MAX = 300;
 const SHEET_SET = '設定';
 const SET_OPEN_DAYS = '開放天數';
 const OPEN_DAYS_DEFAULT = 60, OPEN_DAYS_MIN = 7, OPEN_DAYS_MAX = 400;
+// 遊戲場次（首頁小遊戲玩完後送來的結果，後台「遊戲場次」分頁讀取）
+const SHEET_GAME = '遊戲場次';
+const GHEAD = ['場次ID', '時間', '活動', '玩法', '玩家1', '玩家2', '默契分', '同意展出', '同意研究', '回饋', '反應', 'CSV資料'];
+const GAME_MAX = 2000;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -107,6 +111,7 @@ function setup() {
   tableSheet_();
   tripSheet_();
   settingsSheet_();
+  sheet_(SHEET_GAME, GHEAD);
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -175,6 +180,8 @@ function doPost(e) {
     if (d.action === 'rsvp') return json_(rsvp_(d));
     if (d.action === 'getMine') return json_(getMine_(d));
     if (d.action === 'updateMine') return json_(updateMine_(d));
+    if (d.action === 'saveGame') return json_(saveGame_(d));
+    if (d.action === 'gameExtra') return json_(gameExtra_(d));
     if (d.action) return adminApi_(d);
     const s = sheet_(SHEET_REPLY, HEAD);
     if (s.getLastRow() > MAX_ROWS) return json_({ ok: false, error: 'full' });
@@ -226,6 +233,8 @@ function adminApi_(d) {
       case 'saveSettings': data = saveSettings(d.key, d.openDays); break;
       case 'saveTable': data = saveTable(d.key, d.t || {}); break;
       case 'deleteTable': data = deleteTable(d.key, d.id); break;
+      case 'listGames': data = listGames_(); break;
+      case 'deleteGame': data = deleteGame_(d.id); break;
       default: throw new Error('不支援的操作');
     }
     return json_({ ok: true, data: data });
@@ -827,4 +836,76 @@ function expandTrips_(rows, today, openDays) {
 /** 邀請卡讀取：格式不變，只含這張表的資料 */
 function publicTrips_() {
   return { ok: true, trips: expandTrips_(tripRows_()) };
+}
+
+
+/* ---------- 遊戲場次（小遊戲玩完送來；公開寫入、後台才能讀） ---------- */
+function gameSheet_() { return sheet_(SHEET_GAME, GHEAD); }
+function gameRowNo_(s, sid) {
+  const n = s.getLastRow();
+  if (n < 2) return 0;
+  const ids = s.getRange(2, 1, n - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === sid) return i + 2;
+  return 0;
+}
+function saveGame_(d) {
+  const sid = safe_(d.sid, 40);
+  if (!/^\d{5}-\d+$/.test(sid)) return { ok: false, error: 'bad' };
+  const csv = JSON.stringify({ h: d.csv && d.csv.h, r: d.csv && d.csv.rows });
+  if (csv.length > 40000) return { ok: false, error: 'big' };
+  const s = gameSheet_();
+  const names = (d.names || []).map(function (x) { return safe_(x, 40); });
+  const yn = function (a) { return (a || []).map(function (x) { return x ? '是' : '否'; }).join('／'); };
+  const row = [sid, new Date(Number(d.ts) || Date.now()), safe_(d.event, 60), d.mode === 'online' ? '線上' : '線下',
+    names[0] || '', names[1] || '', Number(d.score) || 0, yn(d.consent), yn(d.research), '', '', csv];
+  const no = gameRowNo_(s, sid);
+  if (no) {
+    // 重複送出（兩位玩家各送一次）：只更新結果，保留已收到的回饋與反應
+    s.getRange(no, 2, 1, 8).setValues([row.slice(1, 9)]);
+    s.getRange(no, 12).setValue(csv);
+  } else {
+    if (s.getLastRow() > GAME_MAX) return { ok: false, error: 'full' };
+    s.appendRow(row);
+  }
+  return { ok: true };
+}
+function gameExtra_(d) {
+  const sid = safe_(d.sid, 40), seat = Number(d.seat) === 1 ? '1' : '0';
+  const s = gameSheet_(), no = gameRowNo_(s, sid);
+  if (!no) return { ok: false, error: 'none' };
+  let col, val;
+  if (d.kind === 'fb') {
+    col = 10; val = { len: safe_(d.data && d.data.len, 20), fun: safe_(d.data && d.data.fun, 20) };
+  } else if (d.kind === 'rx') {
+    col = 11; val = {};
+    const src = d.data || {};
+    Object.keys(src).slice(0, 40).forEach(function (k) {
+      const v = src[k] || {};
+      val[safe_(k, 20)] = { e: safe_(v.e, 8), t: safe_(v.t, 80) };
+    });
+  } else return { ok: false, error: 'bad' };
+  const cell = s.getRange(no, col);
+  let cur = {};
+  try { cur = JSON.parse(cell.getValue() || '{}') || {}; } catch (e) { cur = {}; }
+  cur[seat] = val;
+  cell.setValue(JSON.stringify(cur));
+  return { ok: true };
+}
+function listGames_() {
+  const s = gameSheet_(), n = s.getLastRow();
+  if (n < 2) return { rows: [] };
+  const vals = s.getRange(2, 1, n - 1, GHEAD.length).getValues();
+  const j = function (t) { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
+  return {
+    rows: vals.map(function (r) {
+      const c = j(r[11]);
+      return { id: String(r[0]), ts: r[1] instanceof Date ? r[1].getTime() : 0, event: r[2], mode: r[3], a: r[4], b: r[5],
+        score: r[6], consent: r[7], research: r[8], fb: j(r[9]), rx: j(r[10]), h: c.h || [], r: c.r || [] };
+    }).reverse()
+  };
+}
+function deleteGame_(id) {
+  const s = gameSheet_(), no = gameRowNo_(s, safe_(id, 40));
+  if (no) s.deleteRow(no);
+  return listGames_();
 }

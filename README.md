@@ -4,10 +4,12 @@
 
 ## 目前狀態
 
-- `index.html`：遊戲本體。**目前依賴 claude.ai 內建的資料庫**，放在 GitHub Pages 上會顯示「連不上同步服務」，無法建立房間。
-- `preview/result-preview.html`：結果頁案例預覽（虛構資料，可直接瀏覽）。
-- `data/questions.v1.json`：原始題庫（五大人格白話版）。
-- `data/questions.v2.json`：日常相處摩擦版題庫（5 軸、6 題摩擦情境、5 個形容詞）。
+- `index.html`：遊戲本體。兩人即時同步用 Firebase（專案 `realfriendzz`，和邀請卡同一個），玩完的結果、回饋與反應另外送到後台試算表。規則見 `firestore.rules`（需在 Firebase 主控台發布才生效）。
+- `admin/`：後台，新增「遊戲場次」分頁（看每場結果、篩選同意展出、下載 CSV、刪除）。
+- `backend/Code.gs`：收遊戲結果的功能（`saveGame`、`gameExtra`）和後台讀取。更新後要執行一次 `setup`，並用「新版本」重新部署。
+- `result-preview.html`：結果頁案例預覽（虛構資料，可直接瀏覽）。
+- `questions.v1.json`：原始題庫（五大人格白話版）。
+- `questions.v2.json`：日常相處摩擦版題庫（5 軸、6 題摩擦情境、5 個形容詞）。
 
 ## 玩法
 
@@ -17,8 +19,7 @@
 
 ## 規劃
 
-- 接上自己的後端（例如 Supabase），讓一般朋友免登入即可遊玩。
-- 題庫改為讀取 `data/` 內的 JSON。
+- 題庫目前寫在 `index.html` 裡；之後可改為讀取根目錄的 `questions.*.json`。
 
 ## 隱私
 
