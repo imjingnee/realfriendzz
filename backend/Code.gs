@@ -14,7 +14,7 @@ const HEAD = ['ID', '時間', '暱稱', '關係', '城市', '可約時段', '見
 const COL = {}; HEAD.forEach((h, i) => COL[h] = i);
 // 飯局（誰跟誰同一桌）。成員＝回覆 ID，用逗號分隔；顯示同桌 0/1；狀態：草稿／已通知
 const SHEET_TABLE = '飯局';
-const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼', '出席'];
+const THEAD = ['飯局ID', '日期', '開始', '結束', '城市', '地點', '成員', '顯示同桌', '狀態', 'EventId', '備註', '地圖連結', '同行者', '連結碼', '出席', '已提醒'];
 const TCOL = {}; THEAD.forEach((h, i) => TCOL[h] = i);
 const TABLE_MAX = 6;
 // 我的行程：一列＝某城市的一段可約日期（邀請卡會讀取這張表）
@@ -372,8 +372,76 @@ function notifyTable(key, id, o) {
     else manual.push({ name: r.name, ig: r.ig, text: text });
   });
   const s = tableSheet_();
-  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_(), JSON.stringify(sameTime_(t, c) ? t.rsvp : {})]]);
+  s.getRange(t.row, 1, 1, THEAD.length).setValues([[t.id, c.date, c.start, c.end, t.city, c.place, t.members.join(','), show, '已通知', ev.getId(), c.note, c.mapUrl, c.comp, t.token || newToken_(), JSON.stringify(sameTime_(t, c) ? t.rsvp : {}), t.reminded]]);
   return { ok: true, mailed: mailed, manual: manual, tables: allTables_() };
+}
+
+/* ---------- 活動前一天自動提醒 ----------
+ * 每天早上由「時間觸發器」執行 sendReminders：找出「明天」的已通知飯局，
+ * 有 Email 的人各寄一封提醒（說明是自動寄出的），已回「臨時不行」的人不寄。
+ * 沒有 Email 的人寄不到，會列在寄給你自己的摘要信裡，請你自己傳。
+ * 「已提醒」欄記錄這桌提醒過哪個日期＋開始時間，同一場不會重複寄；改了時間會重新提醒。
+ * 第一次請在編輯器手動執行一次 installReminderTrigger（只需要一次）；想先看會寄給誰，執行 previewReminders（只看紀錄、不寄信）。 */
+const REMIND_HOUR = 9;
+function tomorrow_() { return Utilities.formatDate(new Date(Date.now() + 86400000), TZ, 'yyyy-MM-dd'); }
+function remindKey_(t) { return t.date + ' ' + t.start; }
+function remindPlan_(day) {
+  const rows = {}; allRows_().forEach(r => rows[r.id] = r);
+  return allTables_().filter(t => t.status === '已通知' && t.date === day && t.reminded !== remindKey_(t)).map(t => {
+    const mem = t.members.map(m => rows[m]).filter(Boolean);
+    const out = mem.filter(r => t.rsvp[r.id] && t.rsvp[r.id].a === 'no');
+    const go = mem.filter(r => out.indexOf(r) < 0);
+    return { t: t, mem: mem, send: go.filter(r => r.email), manual: go.filter(r => !r.email), out: out };
+  });
+}
+function remindText_(t, mem, r) {
+  const extra = t.comp.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+  const others = mem.filter(x => x.id !== r.id).map(x => x.name).concat(extra);
+  const lines = ['【明天見面提醒】', '日期：' + dayLabel_(t.date), '時間：' + t.start + '–' + t.end, '地點：' + t.place];
+  if (t.mapUrl) lines.push('地圖：' + t.mapUrl);
+  if (t.showMates && others.length) lines.push('同行者：' + others.join('、'));
+  if (t.note) lines.push('備註：' + t.note);
+  lines.push('', '（這是系統依你之前確認的行程自動寄出的提醒。如果臨時不能來，請直接跟我說一聲。）');
+  return lines.join('\n');
+}
+function sendReminders() {
+  const plan = remindPlan_(tomorrow_());
+  if (!plan.length) return;
+  const report = [], htmlParts = [], todo = [];
+  plan.forEach(p => {
+    const failed = [];
+    p.send.forEach(r => {
+      try {
+        const text = remindText_(p.t, p.mem, r);
+        MailApp.sendEmail({ to: r.email, subject: '【明天見面提醒】' + dayLabel_(p.t.date) + ' ' + p.t.start, body: text, htmlBody: '<div style="font-family:sans-serif;line-height:1.7;color:#3A2A18">' + htmlEsc_(text).replace(/\n/g, '<br>') + '</div>' });
+      } catch (e) { failed.push(r.name); console.error(e); }
+    });
+    // 一律標記已提醒（隔天就不是「明天」了，不會重試）；寄失敗的人會列在摘要信，請你自己傳
+    tableSheet_().getRange(p.t.row, TCOL['已提醒'] + 1).setValue(remindKey_(p.t));
+    p.manual.concat(p.send.filter(r => failed.indexOf(r.name) >= 0)).forEach(r => todo.push({ r: r, text: remindText_(p.t, p.mem, r) }));
+    report.push(dayLabel_(p.t.date) + ' ' + p.t.start + ' ' + p.t.place + '\n  已寄：' + (p.send.length - failed.length) + ' 封' +
+      (failed.length ? '\n  寄失敗（請你自己傳）：' + failed.join('、') : '') +
+      (p.manual.length ? '\n  沒有 Email，請你自己傳：' + p.manual.map(r => r.name + (r.ig ? '（IG ' + r.ig + '）' : '')).join('、') : '') +
+      (p.out.length ? '\n  已回不來，沒寄：' + p.out.map(r => r.name).join('、') : ''));
+  });
+  const me = Session.getEffectiveUser().getEmail();
+  const plain = report.join('\n\n') + (todo.length ? '\n\n===== 請你自己傳給這些人 =====\n' + todo.map(x => '\n【' + x.r.name + (x.r.ig ? '｜IG ' + x.r.ig : '') + '】\n' + x.text).join('\n') : '') + '\n\n後台：' + adminUrl_();
+  const html = '<div style="font-family:sans-serif;line-height:1.7;color:#3A2A18">' + htmlEsc_(report.join('\n\n')).replace(/\n/g, '<br>') +
+    (todo.length ? '<h3>請你自己傳給這些人（點一下訊息框、全選後複製貼上）</h3>' + todo.map(x =>
+      '<p style="margin:14px 0 4px"><b>' + htmlEsc_(x.r.name) + '</b>' + (x.r.ig ? '　<a href="https://www.instagram.com/' + encodeURIComponent(x.r.ig.replace(/^@/, '')) + '/">開 IG</a>' : '') + '</p>' +
+      '<div style="background:#FFF6E5;border:1px solid #E2CFA8;border-radius:8px;padding:12px;white-space:pre-wrap;-webkit-user-select:all;user-select:all">' + htmlEsc_(x.text) + '</div>').join('') : '') +
+    '<p><a href="' + htmlEsc_(adminUrl_()) + '">開啟後台</a></p></div>';
+  MailApp.sendEmail({ to: me, subject: '【飯局】明天見面提醒已處理' + (todo.length ? '（有 ' + todo.length + ' 位要你自己傳）' : ''), body: plain, htmlBody: html });
+}
+/** 只在紀錄裡列出明天會提醒誰，不寄任何信 */
+function previewReminders() {
+  remindPlan_(tomorrow_()).forEach(p => Logger.log(p.t.date + ' ' + p.t.start + ' ' + p.t.place + ' → 寄：' + p.send.map(r => r.name).join('、') + '｜手動：' + p.manual.map(r => r.name).join('、') + '｜不寄（臨時不行）：' + p.out.map(r => r.name).join('、')));
+  Logger.log('預覽完成（沒有寄信）');
+}
+function installReminderTrigger() {
+  ScriptApp.getProjectTriggers().filter(x => x.getHandlerFunction() === 'sendReminders').forEach(x => ScriptApp.deleteTrigger(x));
+  ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(REMIND_HOUR).inTimezone(TZ).create();
+  Logger.log('已設定：每天 ' + REMIND_HOUR + ' 點左右自動檢查，有「明天」的飯局就寄提醒。');
 }
 
 /* ---------- 確認信：固定格式，附「加入 Google 日曆」按鈕與 .ics 附件 ---------- */
@@ -454,7 +522,7 @@ function tableObj_(r, no) {
     city: String(r[TCOL['城市']] || ''), place: String(r[TCOL['地點']] || ''),
     members: mem, showMates: Number(r[TCOL['顯示同桌']]) === 1 ? 1 : 0,
     status: String(r[TCOL['狀態']] || '草稿'), eventId: String(r[TCOL['EventId']] || ''),
-    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || ''), rsvp: parseJson_(r[TCOL['出席']])
+    note: String(r[TCOL['備註']] || ''), mapUrl: String(r[TCOL['地圖連結']] || ''), comp: String(r[TCOL['同行者']] || ''), token: String(r[TCOL['連結碼']] || ''), rsvp: parseJson_(r[TCOL['出席']]), reminded: String(r[TCOL['已提醒']] || '')
   };
 }
 function parseJson_(v) {
