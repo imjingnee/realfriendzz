@@ -29,6 +29,10 @@ const OPEN_DAYS_DEFAULT = 60, OPEN_DAYS_MIN = 7, OPEN_DAYS_MAX = 400;
 const SHEET_GAME = '遊戲場次';
 const GHEAD = ['場次ID', '時間', '活動', '玩法', '玩家1', '玩家2', '默契分', '同意展出', '同意研究', '回饋', '反應', 'CSV資料'];
 const GAME_MAX = 2000;
+// 生日（玩家勾選同意才送來；只有後台看得到，不進 CSV、不給對方看）
+const SHEET_BDAY = '生日';
+const BHEAD = ['暱稱', '生日', '太陽星座', '場次ID', '座位', '時間'];
+const BDAY_MAX = 3000;
 const TZ = 'Asia/Kuala_Lumpur';
 const MAX_ROWS = 1000;
 
@@ -112,6 +116,7 @@ function setup() {
   tripSheet_();
   settingsSheet_();
   sheet_(SHEET_GAME, GHEAD);
+  sheet_(SHEET_BDAY, BHEAD);
   CalendarApp.getDefaultCalendar();
   Logger.log('完成。請繼續照 README 部署成網頁應用程式。');
 }
@@ -181,6 +186,7 @@ function doPost(e) {
     if (d.action === 'getMine') return json_(getMine_(d));
     if (d.action === 'updateMine') return json_(updateMine_(d));
     if (d.action === 'saveGame') return json_(saveGame_(d));
+    if (d.action === 'saveBirthday') return json_(saveBirthday_(d));
     if (d.action === 'gameExtra') return json_(gameExtra_(d));
     if (d.action) return adminApi_(d);
     const s = sheet_(SHEET_REPLY, HEAD);
@@ -235,6 +241,8 @@ function adminApi_(d) {
       case 'deleteTable': data = deleteTable(d.key, d.id); break;
       case 'listGames': data = listGames_(); break;
       case 'deleteGame': data = deleteGame_(d.id); break;
+      case 'listBirthdays': data = listBirthdays_(); break;
+      case 'deleteBirthday': data = deleteBirthday_(d.sid, d.seat); break;
       default: throw new Error('不支援的操作');
     }
     return json_({ ok: true, data: data });
@@ -908,4 +916,48 @@ function deleteGame_(id) {
   const s = gameSheet_(), no = gameRowNo_(s, safe_(id, 40));
   if (no) s.deleteRow(no);
   return listGames_();
+}
+
+/* ---------- 生日（玩家勾選同意才送來；公開寫入、後台才能讀） ---------- */
+function bdaySheet_() { return sheet_(SHEET_BDAY, BHEAD); }
+function bdayRowNo_(s, sid, seat) {
+  const n = s.getLastRow();
+  if (n < 2) return 0;
+  const v = s.getRange(2, 4, n - 1, 2).getValues();
+  for (let i = 0; i < v.length; i++) if (String(v[i][0]) === sid && String(v[i][1]) === seat) return i + 2;
+  return 0;
+}
+function saveBirthday_(d) {
+  const sid = safe_(d.sid, 40);
+  if (!/^\d{5}-\d+$/.test(sid)) return { ok: false, error: 'bad' };
+  const bd = String(d.birthday || '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd);
+  if (!m || Number(m[1]) < 1900 || Number(m[1]) > new Date().getFullYear() || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[3]) < 1 || Number(m[3]) > 31) return { ok: false, error: 'bad' };
+  const seat = Number(d.seat) === 1 ? '1' : '0';
+  const s = bdaySheet_();
+  // 存成文字，避免試算表把它變成日期格式而位移
+  const row = [safe_(d.name, 40), "'" + bd, safe_(d.sign, 20), sid, seat, new Date()];
+  const no = bdayRowNo_(s, sid, seat);
+  if (no) {
+    s.getRange(no, 1, 1, 6).setValues([row]);
+  } else {
+    if (s.getLastRow() > BDAY_MAX) return { ok: false, error: 'full' };
+    s.appendRow(row);
+  }
+  return { ok: true };
+}
+function listBirthdays_() {
+  const s = bdaySheet_(), n = s.getLastRow();
+  if (n < 2) return { rows: [] };
+  const vals = s.getRange(2, 1, n - 1, BHEAD.length).getValues();
+  return {
+    rows: vals.map(function (r) {
+      return { name: String(r[0]), birthday: String(r[1]).replace(/^'/, ''), sign: String(r[2]), sid: String(r[3]), seat: String(r[4]) };
+    }).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x.birthday); })
+  };
+}
+function deleteBirthday_(sid, seat) {
+  const s = bdaySheet_(), no = bdayRowNo_(s, safe_(sid, 40), Number(seat) === 1 ? '1' : '0');
+  if (no) s.deleteRow(no);
+  return listBirthdays_();
 }

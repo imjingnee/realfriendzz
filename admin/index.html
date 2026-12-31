@@ -144,6 +144,7 @@ async function call(fn,...a){
   else if(fn==='saveTrips'||fn==='previewTrips'){body.rows=a[0];if(fn==='previewTrips')body.openDays=a[1]}
   else if(fn==='saveSettings'){body.openDays=a[0]}
   else if(fn==='deleteTable'||fn==='deleteGame'){body.id=a[0]}
+  else if(fn==='deleteBirthday'){body.sid=a[0];body.seat=a[1]}
   let res;
   try{res=await fetch(API,{method:'POST',body:JSON.stringify(body)})}catch(e){throw new Error('連不上伺服器，請檢查網路後再試')}
   let j;try{j=await res.json()}catch(e){throw new Error('伺服器回應格式不對，請確認後台已用「新版本」重新部署')}
@@ -367,17 +368,28 @@ const trRow=x=>({type:x.type||'range',city:x.city||'',from:x.from||'',to:x.to||'
 function trNew(type){return trRow({type:type})}
 async function loadGames(){
   GM.loading=true;
-  try{const r=await call('listGames');GM.rows=r.rows||[];GM.loaded=true}
+  try{const r=await call('listGames');GM.rows=r.rows||[];try{const b=await call('listBirthdays');GM.bday=b.rows||[]}catch(e){GM.bday=[]}GM.loaded=true}
   catch(e){toast('載入遊戲場次失敗：'+e.message+'（若剛更新，請到 Apps Script 用「新版本」重新部署）')}
   GM.loading=false;if(tab==='game')render();
 }
 const bothYes=g=>g.consent==='是／是';
 function gameList(){return GM.onlyConsent?GM.rows.filter(bothYes):GM.rows}
 function gmReact(rx){return Object.keys(rx||{}).map(k=>{const v=rx[k]||{};return (v.e||'')+(v.t?'「'+v.t+'」':'')+'（'+k+'）'}).join(' ')}
+function bdUpcoming(days){
+  const now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),out=[];
+  (GM.bday||[]).forEach(b=>{const m=b.birthday.split('-').map(Number);let d=new Date(t0.getFullYear(),m[1]-1,m[2]);if(d<t0)d=new Date(t0.getFullYear()+1,m[1]-1,m[2]);
+    const left=Math.round((d-t0)/864e5);if(left<=days)out.push({b:b,left:left,d:d})});
+  return out.sort((x,y)=>x.left-y.left);
+}
+function viewBdays(){
+  const up=bdUpcoming(30),all=(GM.bday||[]).length;
+  return `<div class="card"><b>生日</b>　<span class="small">共 ${all} 位玩家同意留下生日，只有這裡看得到</span>
+  ${up.length?up.map(x=>`<div class="small">${esc(x.b.name)}　${x.d.getMonth()+1}/${x.d.getDate()}　${x.left===0?'<b>今天</b>':'還有 '+x.left+' 天'}　${esc(x.b.sign)}　<button class="btn sm del" data-act="bddel" data-sid="${esc(x.b.sid)}" data-seat="${esc(x.b.seat)}">刪除</button></div>`).join(''):'<div class="small">未來 30 天沒有人生日。</div>'}</div>`;
+}
 function viewGames(){
   if(!GM.loaded)return '<p class="small">載入中…</p>';
   const L=gameList(),mean=L.length?Math.round(L.reduce((a,g)=>a+(+g.score||0),0)/L.length):0;
-  return `<div class="card"><b>${L.length}</b> 場　·　平均默契 <b>${mean}</b>　·　兩位都同意展出 <b>${GM.rows.filter(bothYes).length}</b> 場
+  return viewBdays()+`<div class="card"><b>${L.length}</b> 場　·　平均默契 <b>${mean}</b>　·　兩位都同意展出 <b>${GM.rows.filter(bothYes).length}</b> 場
   <p><label><input type="checkbox" data-act="gmconsent" ${GM.onlyConsent?'checked':''}> 只顯示兩位都同意展出的場次</label></p>
   <p><button class="btn pri" data-act="gmcsv" ${L.length?'':'disabled'}>下載 CSV</button> <button class="btn" data-act="gmreload">重新載入</button></p>
   <p class="small">玩家的回答是個人資料，下載後請妥善保管，不要上傳到 GitHub。</p></div>`+
@@ -676,6 +688,7 @@ document.addEventListener('click',async e=>{
   if(a==='gmconsent'){GM.onlyConsent=b.checked;render();return}
   if(a==='gmreload'){GM.loaded=false;render();return}
   if(a==='gmcsv'){gmCsv();return}
+  if(a==='bddel'){if(!confirm('確定要刪除這位玩家的生日嗎？'))return;try{const r=await call('deleteBirthday',b.dataset.sid,b.dataset.seat);GM.bday=r.rows||[];render();toast('已刪除')}catch(err){toast('刪除失敗：'+err.message)}return}
   if(a==='gmdel'){if(!confirm('確定要刪除這一場的紀錄嗎？試算表上的這一列會被刪掉，刪掉就回不來了。'))return;try{const r=await call('deleteGame',b.dataset.id);GM.rows=r.rows||[];render();toast('已刪除')}catch(err){toast('刪除失敗：'+err.message)}return}
   if(a==='tradd'){TR.rows.push(trNew(b.dataset.t2||'range'));TR.dirty=true;render()}
   if(a==='trpreview')previewTrips();
