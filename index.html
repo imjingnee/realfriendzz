@@ -9,25 +9,25 @@
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
-  --bg:#FBF6EE; --card:#FFFFFF; --ink:#2B2620; --sub:#7A6F63; --line:#E8DFD2;
-  --brand:#E07A3F; --brand-ink:#FFFFFF; --soft:#FCE9DA; --blue:#3D7EA6;
+  --bg:#F6F7FA; --card:#FFFFFF; --ink:#2A2B3A; --sub:#6B7083; --line:#D9DEE8;
+  --brand:#3F5C7E; --brand-ink:#FFFFFF; --soft:#E3EAF4; --blue:#3D7EA6;
   --ok:#2F8F6E; --no:#C9534F; --okbg:#E3F4EC; --nobg:#FBE6E4;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#1C1814; --card:#28221D; --ink:#F3ECE2; --sub:#A99D8F; --line:#3B332B;
-    --brand:#F09152; --brand-ink:#1C1814; --soft:#3A2A1E; --blue:#6FB0D8;
+    --brand:#8FB2DA; --brand-ink:#14202E; --soft:#25303F; --blue:#6FB0D8;
     --ok:#5FC49F; --no:#EE7F7A; --okbg:#1F3A30; --nobg:#40262A;
   }
 }
 :root[data-theme="dark"]{
   --bg:#1C1814; --card:#28221D; --ink:#F3ECE2; --sub:#A99D8F; --line:#3B332B;
-  --brand:#F09152; --brand-ink:#1C1814; --soft:#3A2A1E; --blue:#6FB0D8;
+  --brand:#8FB2DA; --brand-ink:#14202E; --soft:#25303F; --blue:#6FB0D8;
   --ok:#5FC49F; --no:#EE7F7A; --okbg:#1F3A30; --nobg:#40262A;
 }
 *,*::before,*::after{box-sizing:inherit}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-html,body{margin:0;background:var(--bg);color:var(--ink);
+html,body{margin:0;background:linear-gradient(180deg,#DDE6F3 0,#EEF1F7 220px,var(--bg) 520px) no-repeat,var(--bg);color:var(--ink);
   font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,-apple-system,sans-serif;
   line-height:1.6;-webkit-text-size-adjust:100%}
 .wrap{max-width:520px;margin:0 auto;padding:16px 18px 56px}
@@ -48,8 +48,18 @@ p{margin:.4em 0}
 .bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--brand);border-radius:6px;transition:width .3s}
 label{display:block;font-weight:700;font-size:.92rem;margin:16px 0 6px}
-input[type=text]{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
-input[type=text]:focus{outline:2px solid var(--brand);border-color:transparent}
+/* 繪本風格：暖米色紙感、手繪感邊框、serif 標題 */
+h1,h2{font-family:"Kaiti TC","BiauKai","DFKai-SB","Noto Serif TC","Songti TC","PMingLiU",Georgia,serif;letter-spacing:.02em}
+.card{box-shadow:0 1px 0 rgba(120,90,60,.12),0 6px 18px -12px rgba(120,90,60,.35)}
+.bq{margin:10px 0 14px;padding:10px 6px;border:0;border-top:1px solid #2A2B3A33;border-bottom:1px solid #2A2B3A33;background:transparent;border-radius:0;text-align:center;font-family:"Kaiti TC","BiauKai","DFKai-SB","Noto Serif TC",serif;font-family:"Noto Serif TC","Songti TC",Georgia,serif;font-size:1rem;line-height:1.6}
+.bq cite{display:block;margin-top:6px;font-style:normal;font-size:.74rem;color:var(--mute,#8a7a6a);font-family:system-ui,sans-serif}
+.guide{display:flex;align-items:flex-end;gap:12px;margin:6px 0 14px}
+.guide .gs{flex:0 0 84px;height:76px;display:block}
+.guide .gs svg{width:100%;height:100%}
+.guide p{position:relative;margin:0;padding:10px 14px;border:0;border-bottom:1.5px solid #2A2B3A55;border-radius:4px;background:transparent;font-family:"Kaiti TC","BiauKai","DFKai-SB","Noto Serif TC",serif;font-size:1.02rem;line-height:1.5;color:var(--ink)}
+.talk{background:linear-gradient(160deg,var(--card),var(--soft))}
+input[type=text],input[type=date]{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+input[type=text]:focus,input[type=date]:focus{outline:2px solid var(--brand);border-color:transparent}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .chip{font:inherit;font-size:.92rem;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;cursor:pointer}
 .chip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink);font-weight:700}
@@ -136,11 +146,13 @@ const DIMS=[
 const LIKERT=DIMS.map((D,i)=>({d:i,t:D.q}));
 const SCN=[
  {short:'訊息沒回',self:'對方很久沒回訊息時，我通常會…',guess:'「{n}」看到對方很久沒回訊息時，通常會…',opts:['覺得他在忙，不太在意','有點在意，但不會說','直接問怎麼了','我也晚點再回','開始胡思亂想']},
- {short:'遲到',self:'約好的時間，對方遲到了 20 分鐘，我會…',guess:'約好的時間，對方遲到了 20 分鐘，「{n}」會…',opts:['沒關係，自己找事做','有點不高興，但忍住','直接說我很在意','先問發生什麼事','之後會記在心裡']},
  {short:'臨時改計畫',self:'臨時要改計畫時，我的反應是…',guess:'臨時要改計畫時，「{n}」的反應是…',opts:['很好啊，隨興更有趣','可以，但需要時間調整','會有點煩躁','希望可以提早通知','看對方的理由']},
  {short:'想獨處時',self:'我想一個人待著時，被人找我會…',guess:'「{n}」想一個人待著時，被人找會…',opts:['沒差，照常回應','回應，但有點累','婉拒','希望事先說一聲','看是誰']},
  {short:'意見不同',self:'意見不一樣時，我通常會…',guess:'意見不一樣時，「{n}」通常會…',opts:['堅持講道理','先聽完再說','先退一步','轉移話題','事後再討論']},
- {short:'被誤會',self:'被誤會，或聽到不舒服的話時，我會…',guess:'被誤會，或聽到不舒服的話時，「{n}」會…',opts:['當場說清楚','先沉默冷靜','用玩笑帶過','之後私下談','默默記在心裡']}
+ {short:'最近放鬆',self:'最近一週，最讓我放鬆的是…',guess:'最近一週，最讓「{n}」放鬆的是…',opts:['睡覺休息','追劇或看影片','運動或散步','吃好吃的','跟朋友聊天','一個人安靜待著']},
+ {short:'最近投入',self:'最近我最投入的事是…',guess:'最近「{n}」最投入的事是…',opts:['工作或課業','興趣或創作','學新東西','陪家人朋友','照顧自己','沒特別投入什麼']},
+ {short:'最近在迷',self:'最近我最迷的是…',guess:'最近「{n}」最迷的是…',opts:['音樂','影劇','美食','遊戲','運動或健身','書或文章']},
+ {short:'最近想去',self:'最近我最想去的地方是…',guess:'最近「{n}」最想去的地方是…',opts:['海邊','山上或郊外','大城市','咖啡廳或書店','國外','哪都不想去，在家最好']}
 ];
 const WORDS=['幽默','細心','有主見','愛思考','溫柔','直接','熱情','安靜','慢熱','隨性','可靠','完美主義','敏感','愛操心','獨立','固執','神祕','害羞','有創意','感性','理性','好說話','有行動力','很真實','好奇','務實','浪漫','謹慎','率真','樂觀','穩重','善良','冷靜','愛玩','有責任感','重感情','低調','愛笑','細膩','果斷'];
 const EMOJIS=['🤴','🦊','🌹','👑','🎩','🍷','💼','🏮','🗺️'];
@@ -160,27 +172,68 @@ const REL=[
  {k:'long',q:'我們認識多久了？',o:['不到 1 年','1–3 年','3–5 年','5–10 年','10 年以上']}
 ];
 const PHASES=['自我介紹','心理測驗','猜猜看','我們的關係','揭曉'];
-const TOPIC_Q={
- '人生選擇':['最近有沒有一個讓你猶豫的選擇？你怎麼想？','如果沒有任何限制，你會選哪條路？'],
- '工作職涯':['現在的工作或學業，哪一部分最讓你有成就感？','如果可以改變一件事，你想改什麼？'],
- '創作靈感':['最近有什麼東西讓你突然很有靈感？','你最想完成但還沒開始的作品是什麼？'],
- '社會議題':['最近有哪個議題讓你停下來想很久？','這個議題為什麼對你重要？'],
- '感情關係':['你覺得一段關係裡最重要的是什麼？','什麼樣的相處會讓你覺得被理解？'],
- '好吃好玩':['最近吃到最難忘的一餐是什麼？','下次想一起去哪裡走走？'],
- '近期煩惱':['最近有什麼小煩惱，想聽聽別人的看法？','你通常希望別人怎麼回應你的煩惱：聽就好，還是給建議？'],
- '夢想計畫':['三年後的你，希望正在做什麼？','現在離那件事最近的一小步是什麼？']
+const PLANETS=[{k:'sun',n:'太陽',e:'☀️',d:'外在表現'},{k:'moon',n:'月亮',e:'🌙',d:'情感需求'},{k:'mercury',n:'水星',e:'☿',d:'溝通方式'},{k:'venus',n:'金星',e:'♀',d:'愛與相處'},{k:'mars',n:'火星',e:'♂',d:'行動與衝突'}];
+const SIGNS=[['牡羊','火'],['金牛','土'],['雙子','風'],['巨蟹','水'],['獅子','火'],['處女','土'],['天秤','風'],['天蠍','水'],['射手','火'],['摩羯','土'],['水瓶','風'],['雙魚','水']];
+/* 星位解讀文字由設計者自己填：STAR_TEXT.sun['獅子']='…'（沒填就只顯示星座名稱） */
+const STAR_TEXT={sun:{},moon:{},mercury:{},venus:{},mars:{}};
+const elOf=n=>(SIGNS.find(x=>x[0]===n)||[])[1]||'';
+let ASTRO=null;
+function loadAstro(){
+  if(window.Astronomy)return Promise.resolve(window.Astronomy);
+  if(ASTRO)return ASTRO;
+  ASTRO=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/astronomy.browser.min.js';sc.onload=()=>ok(window.Astronomy);sc.onerror=()=>{ASTRO=null;no(new Error('astro'))};document.head.appendChild(sc)});
+  return ASTRO;
+}
+/* 只用年月日，沒有出生時間：同一天內星座有換的話，兩個都列出來（以台灣時間的當天 0:00～24:00 計算） */
+async function computeStars(ds){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ds||'');if(!m)return null;
+  const y=+m[1];if(y<1900||y>new Date().getFullYear())return null;
+  const t0=new Date(Date.UTC(y,+m[2]-1,+m[3],-8,0,0));if(isNaN(t0))return null;
+  const A=await loadAstro(),t1=new Date(+t0+86400000-1000);
+  const lon=(b,d)=>b==='Sun'?A.SunPosition(d).elon:b==='Moon'?A.EclipticGeoMoon(d).lon:A.Ecliptic(A.GeoVector(b,d,true)).elon;
+  const sg=l=>SIGNS[Math.floor((((l%360)+360)%360)/30)][0];
+  const out={};
+  [['sun','Sun'],['moon','Moon'],['mercury','Mercury'],['venus','Venus'],['mars','Mars']].forEach(([k,b])=>{const a=sg(lon(b,t0)),c=sg(lon(b,t1));out[k]=a===c?[a]:[a,c]});
+  return out;
+}
+const starName=a=>(a||[]).map(x=>x+'座').join(' 或 ');
+/* 升級問答：每張卡兩個人都要答 */
+const LV1=['最近一週，最讓你放鬆的一個小時刻是什麼？','最近有沒有一首歌、一部劇或一樣東西，你一直重複在用？','最近你吃過最好吃的一餐是什麼？','最近你生活裡多了什麼新習慣或新東西？','如果明天突然多出一整天的假，你會怎麼過？'];
+const LV2=['最近你在忙什麼？哪一件事最讓你投入？','最近有沒有一件事，讓你覺得「我好像跟以前不太一樣了」？','最近發現、讓你很驚訝的一件事是什麼？','最近你做的一個小決定，現在回頭看你覺得如何？','最近你最想完成的一件小事是什麼？'];
+const LV3=['這陣子，你最想跟朋友分享的一件事是什麼？','最近你覺得跟朋友聯絡最自在的方式是什麼？（訊息、語音、見面）','和我相處時，哪一刻你覺得最輕鬆？','最近有什麼事，你很想找朋友一起做？','你希望下次見面，我們可以一起做什麼？'];
+
+/* ===== 四個夥伴（原創像素圖）：男孩、鼴鼠、狐狸、馬。引路用，不是書裡的原圖 ===== */
+const SPR={
+ boy:{rows:["...HHHHHH...","..HHHHHHHH..","..HSSSSSSH..","..SSESSESS..","..SSSSSSSS..","...SSMMSS...","..CCCCCCCC..",".CCCCXXCCCC.",".SCCCCCCCCS.","..cCCCCCCc..","...PPPPPP...","...PP..PP...","...PP..PP...","..BBB..BBB.."],
+  pal:{H:'#D9B060',S:'#F0C9A0',E:'#3A2A1A',M:'#B3685A',C:'#A8896A',c:'#7E6446',X:'#C9503A',P:'#6A5A44',B:'#3A2A1A'}},
+ mole:{rows:["............","...mmmmmm...","..mmmmmmmm..","..mmEmmEmm..","..mmmmmmmm..","...mmNNmm...","..mmmmmmmm..",".mmmmmmmmmm.",".mmwwwwwwmm.",".yymwwwwmyy.","..mmmmmmmm..","...mm..mm...","...yy..yy...","............"],
+  pal:{m:'#6A5A4A',E:'#1A1A1A',N:'#E8A0A0',w:'#C9B8A0',y:'#E8D8B8'}},
+ fox:{rows:["..oo....oo..","..ooo..ooo..","..oooooooo..","..oKoooKoo..","..oooooooo..","..owwwwwwo..","...owwNwwo..","...oooooo...","..oooooooo..","..oowwwwoo..","..oowwwwoo..","...oo..oo...","...KK..KK...","............"],
+  pal:{o:'#B8602A',w:'#E8D8C0',K:'#3A2A1A',N:'#3A2A1A'}}
+,
+ horse:{rows:["..hh....hh..","..hhhhhhhh..","..hhhhhhhh..","..hEhhhhEh..","..hhhhhhhh..","...hhhhhh...","...hwwwwh...","...hwNNwh...","..mmhhhhhh..","..mmhhhhhh..","...hhhhhh...","...hhhhhh...","...hh..hh...","...dd..dd..."],
+  pal:{h:'#F4F1E8',m:'#C9B890',E:'#3A2A1A',w:'#E8D8C8',N:'#B89A8A',d:'#6A5A4A'}}
 };
-const TCATS=[['all','全部'],['mismatch','猜錯的地方'],['fric','可能的摩擦'],['topic','我們想聊的話題'],['generic','破冰小問題']];
-const GENERIC_TALK=[
- {tag:'破冰',text:'各自說一件最近讓你開心的小事，對方猜猜看是什麼場景。'},
- {tag:'忙碌對齊',text:'你覺得對方最近有多忙？對方再說說自己真正的忙碌程度。'},
- {tag:'線上與現實',text:'你覺得社群上的你，和現實中的你，哪裡不太一樣？'}
-];
+/* 原創手繪墨線＋淡彩的引路角色（只借繪本的氛圍，造型自己設計，不是書中圖案） */
+const INKC='#2A2B3A';
+const ART={
+boy:`<path d="M30 62c-2-14 3-24 12-24s14 10 12 24z" fill="#E9A06B" fill-opacity=".85" stroke="${INKC}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="42" cy="28" r="9" fill="#FFF6EA" stroke="${INKC}" stroke-width="1.6"/><path d="M34 24c3-8 14-9 17-1" fill="none" stroke="${INKC}" stroke-width="2" stroke-linecap="round"/><path d="M36 40q6 5 12 0M33 44q9 6 18 0" fill="none" stroke="#2A2B3A" stroke-width="1" stroke-linecap="round"/><path d="M38 29h.1M46 29h.1" stroke="${INKC}" stroke-width="2.2" stroke-linecap="round"/><path d="M39 34q3 2 6 0" fill="none" stroke="${INKC}" stroke-width="1.2" stroke-linecap="round"/>`,
+mole:`<ellipse cx="42" cy="46" rx="17" ry="16" fill="#9AA6C4" fill-opacity=".55" stroke="${INKC}" stroke-width="1.6"/><path d="M33 40c1-8 17-8 18 0" fill="#FFF" fill-opacity=".6" stroke="${INKC}" stroke-width="1.4"/><path d="M52 44l9 3-9 3" fill="#E8B5B0" stroke="${INKC}" stroke-width="1.5" stroke-linejoin="round"/><path d="M36 32l-2-5 5 2M50 32l2-5-5 2M56 45l6-2M56 48l6 1" fill="none" stroke="${INKC}" stroke-width="1.2" stroke-linecap="round"/><path d="M45 41h.1" stroke="${INKC}" stroke-width="2.4" stroke-linecap="round"/><path d="M30 58q-5 3-9 1M38 62l-2 5M48 62l2 5" fill="none" stroke="${INKC}" stroke-width="1.5" stroke-linecap="round"/>`,
+fox:`<path d="M24 62c0-14 8-20 18-20s14 6 14 20z" fill="#E58C4B" fill-opacity=".85" stroke="${INKC}" stroke-width="1.6" stroke-linejoin="round"/><path d="M32 40l-4-12 10 6zM52 40l4-12-10 6z" fill="#E58C4B" fill-opacity=".85" stroke="${INKC}" stroke-width="1.5" stroke-linejoin="round"/><path d="M32 38q10-6 20 0l-6 9h-8z" fill="#FFF6EA" stroke="${INKC}" stroke-width="1.4" stroke-linejoin="round"/><path d="M38 41h.1M46 41h.1M42 46h.1" stroke="${INKC}" stroke-width="2.2" stroke-linecap="round"/><path d="M56 60q10-2 12-12-4 4-12 4" fill="#E58C4B" fill-opacity=".7" stroke="${INKC}" stroke-width="1.4"/>`,
+moai:`<path d="M30 68l3-40q2-12 9-12t9 12l3 40z" fill="#C9CFDC" fill-opacity=".8" stroke="${INKC}" stroke-width="1.6" stroke-linejoin="round"/><path d="M34 34h16M42 36v12q-4 2-4 5h8q0-3-4-5" fill="none" stroke="${INKC}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 38h.1M47 38h.1" stroke="#FFD27A" stroke-width="3" stroke-linecap="round"/><path d="M38 58q4 2 8 0" fill="none" stroke="${INKC}" stroke-width="1.2" stroke-linecap="round"/>`,
+horse:`<path d="M30 66c0-18 2-30 10-38l8 4c-2 6 0 12 4 14-2 8-2 14-2 20z" fill="#F4EFE6" stroke="${INKC}" stroke-width="1.6" stroke-linejoin="round"/><path d="M40 28l-2-9 6 5M40 28q-9 4-10 16" fill="none" stroke="${INKC}" stroke-width="2" stroke-linecap="round"/><path d="M47 38h.1" stroke="${INKC}" stroke-width="2.4" stroke-linecap="round"/><path d="M52 46q3 1 4 4" fill="none" stroke="${INKC}" stroke-width="1.3" stroke-linecap="round"/>`
+};
+function spriteSvg(k){return ART[k]?`<svg viewBox="0 0 84 76" aria-hidden="true"><ellipse cx="42" cy="58" rx="34" ry="14" fill="#8FA9D2" fill-opacity=".22"/>${ART[k]}<path d="M10 70q14-3 30-1t34-1" fill="none" stroke="${INKC}" stroke-opacity=".45" stroke-width="1" stroke-linecap="round"/><path d="M20 8h.1M64 14h.1M72 6h.1M12 20h.1" stroke="#8FA9D2" stroke-width="2" stroke-linecap="round"/></svg>`:''}
+/* 引路角色的短句（原創，不是書裡的原文） */
+/* 書中引文（短句，標明出處）；其他引路短句都是原創，不是書裡的話 */
+const BOOK='《男孩，鼴鼠，狐狸與馬：動畫故事繪本》，查理‧麥克斯著，韓絜光譯，天下雜誌，2022';
+function quote(t){return `<blockquote class="bq">「${esc(t)}」<cite>—— ${esc(BOOK)}</cite></blockquote>`}
+function guide(k,line){return `<div class="guide"><span class="gs">${spriteSvg(k)}</span><p>${esc(line)}</p></div>`}
 
 /* ========= 狀態 ========= */
 let EVENT='',JOINCODE='',HOMEMODE='';
 const newP=()=>({
-  profile:{name:'',emoji:'🤴',status:'',interests:[],topics:[],line:'',cr:false,cs:false},
+  profile:{name:'',emoji:'🤴',status:'',interests:[],topics:[],line:'',cr:false,cs:false,stars:null},
   self:{lk:Array(LIKERT.length).fill(0),scn:Array(SCN.length).fill(-1),words:[]},
   guess:{dims:Array(5).fill(0),scn:Array(SCN.length).fill(-1),words:[]},
   rel:{how:-1,met:-1,close:-1,long:-1},
@@ -189,7 +242,7 @@ const newP=()=>({
 function normalize(p){const b=newP();p=p||{};return {profile:{...b.profile,...(p.profile||{})},self:{...b.self,...(p.self||{})},guess:{...b.guess,...(p.guess||{})},rel:{...b.rel,...(p.rel||{})},reacts:p.reacts||{}}}
 let S=fresh();
 function fresh(){return {rmode:'',mode:'home',step:0,steps:[],me:-1,code:'',created:0,players:[newP(),newP()],flags:[{},{}],myF:{profileDone:false,done:false},seen:{a:false,b:false},
-  inv:'',revStep:0,rv:Array(SCN.length).fill(false),talk:0,tcat:'all',draft:{},fb:{len:'',fun:'',sent:false},admin:false,onlyConsent:false,err:'',joinErr:'',busy:false,saved:false,rec:null,unsubs:[]}}
+  inv:'',revStep:0,rv:Array(SCN.length).fill(false),talk:0,tcat:'all',draft:{},bday:'',bdayOK:false,fb:{len:'',fun:'',sent:false},admin:false,onlyConsent:false,err:'',joinErr:'',busy:false,saved:false,rec:null,unsubs:[]}}
 const LOCAL=[];
 let DB=null,DBSTATE='checking';
 let lock=false,wq=Promise.resolve();
@@ -198,6 +251,7 @@ const queue=fn=>{wq=wq.then(fn).catch(()=>{});return wq};
 function buildSteps(me){
   const s=[{t:'lobby',ph:1}];
   s.push({t:'profile',p:me,ph:1});
+  s.push({t:'stars',p:me,ph:1});
   LIKERT.forEach((_,i)=>s.push({t:'likert',p:me,i,ph:2}));
   SCN.forEach((_,i)=>s.push({t:'scn',p:me,i,ph:2}));
   s.push({t:'words',p:me,mode:'self',ph:2});
@@ -210,7 +264,7 @@ function buildSteps(me){
   s.push({t:'wait-done',ph:4});
   return s;
 }
-const REV=[{t:'r-score'},...SCN.map((_,i)=>({t:'r-scn',i})),{t:'r-dim'},{t:'r-fric'},{t:'r-words'},{t:'r-rel'},{t:'r-talk'},{t:'r-end'}];
+const REV=[{t:'r-score'},...SCN.map((_,i)=>({t:'r-scn',i})),{t:'r-dim'},{t:'r-fric'},{t:'r-star'},{t:'r-words'},{t:'r-rel'},{t:'r-gap'},{t:'r-talk'},{t:'r-end'}];
 
 /* ========= 工具 ========= */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -276,6 +330,7 @@ function screen(st){
     case 'wait-prof':return sWait('等對方完成自我介紹…',S.rmode==='online'?'要先知道對方是誰，才能猜他的答案。對方完成自我介紹後，你就能繼續。':'你們各自用自己的手機同時進行。對方做完自我介紹後，就能開始「猜猜看」。');
     case 'wait-done':return sWait('你完成了！等對方做完…',S.rmode==='online'?'對方也完成後，你就能看到結果並留下反應。':'對方做完後，兩支手機會同時進入揭曉。');
     case 'profile':return sProfile(st.p);
+    case 'stars':return sStars(st.p);
     case 'likert':return sLikert(st);
     case 'scn':return sScn(st,false);
     case 'gscn':return sScn(st,true);
@@ -287,8 +342,10 @@ function screen(st){
     case 'r-scn':return sRScn(st.i);
     case 'r-dim':return sRDim();
     case 'r-fric':return sRFric();
+    case 'r-star':return sRStar();
     case 'r-words':return sRWords();
     case 'r-rel':return sRRel();
+    case 'r-gap':return sRGap();
     case 'r-talk':return sRTalk();
     case 'r-end':return sREnd();
   }
@@ -300,7 +357,7 @@ function sHome(){
   <h1 class="center">我們怎麼看彼此</h1>
   <p class="sub center">先認識自己，再猜猜對方，最後看「我以為的」和「你看到的」差在哪。<br>你們現在是怎麼玩？</p>
   <button class="opt" data-a="hm" data-v="online" style="margin-top:18px"><b>🌐 線上玩</b><br><span class="small">兩個人在不同的地方、不同的時間。各自找時間做完，再回來看結果、留表情和評論，不需要同時在線。</span></button>
-  <button class="opt" data-a="hm" data-v="offline"><b>🤝 線下玩</b><br><span class="small">兩個人在同一個空間。各自用手機先做完測試，再一起看結果、抽對話卡，面對面聊。</span></button>`;
+  <button class="opt" data-a="hm" data-v="offline"><b>🤝 線下玩</b><br><span class="small">兩個人在同一個空間。各自用手機先做完測試，再一起看結果、進入升級問答，面對面聊。</span></button>`;
   const on=HOMEMODE==='online';
   let st='';
   if(DBSTATE==='checking')st='<p class="notice">正在連線…</p>';
@@ -310,7 +367,7 @@ function sHome(){
   <h1>${on?'🌐 線上玩':'🤝 線下玩'}</h1>
   <div class="card"><p class="small" style="margin:0">${on
     ?'你們不用同時在線。流程是：<b>自我介紹 → 心理測驗 → 猜猜看 → 關係</b>，各自找時間做完；兩個人都完成後，各自打開結果、留言，慢慢對答案。請記下房間碼，之後回來用。'
-    :'你們在同一個空間，各自拿自己的手機。流程是：<b>自我介紹 → 心理測驗 → 猜猜看 → 關係</b>，各自先做完；兩個人都完成後，手機會<b>同步揭曉</b>，接著抽對話卡，放下手機面對面聊。'}</p></div>
+    :'你們在同一個空間，各自拿自己的手機。流程是：<b>自我介紹 → 心理測驗 → 猜猜看 → 關係</b>，各自先做完；兩個人都完成後，手機會<b>同步揭曉</b>，接著進入升級問答，放下手機面對面聊。'}</p></div>
   ${st}${S.joinErr?`<p class="notice" style="color:var(--no)">${esc(S.joinErr)}</p>`:''}
   <h2>我是第一位：建立房間</h2>
   <input type="text" id="ev" data-f="event" maxlength="30" placeholder="場次名稱（選填），例如：十月讀書會" value="${esc(EVENT)}">
@@ -361,7 +418,7 @@ function chips(p,f,list,max){
 }
 function sProfile(p){
   const P=S.players[p].profile;
-  return `<h1>第 ${p+1} 位：自我介紹卡</h1>
+  return `${quote('我好高興我們都在這裡。')}${guide('boy','先說說你自己吧，不急，想到什麼說什麼就好。')}<h1>第 ${p+1} 位：自我介紹卡</h1>
   <p class="sub">這張卡最後會讓對方看到。</p>
   <label>暱稱</label>
   <input type="text" data-f="name" data-p="${p}" maxlength="12" placeholder="想被怎麼稱呼？" value="${esc(P.name)}">
@@ -373,6 +430,10 @@ function sProfile(p){
   <label>我想聊的話題（最多 3 個）</label>${chips(p,'topics',TOPICS,3)}
   <label>一句話介紹自己（選填）</label>
   <input type="text" data-f="line" data-p="${p}" maxlength="40" placeholder="例如：正在學習怎麼好好休息" value="${esc(P.line)}">
+  <label>生日（選填，用來算你的星座）</label>
+  <input type="date" data-f="bday" data-p="${p}" value="${esc(S.bday)}" max="${new Date().toISOString().slice(0,10)}">
+  <label class="check"><input type="checkbox" data-f="bdayok" data-p="${p}" ${S.bdayOK?'checked':''}> 我願意讓設計者知道我的生日 🙂 只有設計者看得到，不會被轉給別人。</label>
+  <p class="small">不填也能玩。沒勾選的話，生日只在你的手機上算星座，不會被儲存。</p>
   <label class="check"><input type="checkbox" data-f="cr" data-p="${p}" ${P.cr?'checked':''}> 我同意匿名資料用於研究分析</label>
   <label class="check"><input type="checkbox" data-f="cs" data-p="${p}" ${P.cs?'checked':''}> 我同意匿名結果在展覽或作品中呈現</label>
   <button class="btn" id="pf-next" data-a="next" ${P.name.trim()?'':'disabled'}>完成介紹卡</button>`;
@@ -496,7 +557,7 @@ function sRFric(){
   <p class="sub">根據你們各自的自評，差距越大的地方，日常相處越需要先講好。</p>
   <p class="center"><b>${esc(nm(0))} ${mbtiOf(a)}</b>　×　<b>${esc(nm(1))} ${mbtiOf(b)}</b></p>
   <div class="legend"><span><i class="dot self"></i>${esc(nm(0))}</span><span><i class="dot oth"></i>${esc(nm(1))}</span></div>
-  ${cards}${reactBox('fric')}<button class="btn" data-a="next">看形容詞</button>`;
+  ${cards}${reactBox('fric')}<button class="btn" data-a="next">繼續</button>`;
 }
 
 function sRWords(){
@@ -521,46 +582,77 @@ function sRRel(){
   const msg=ca===cb?`你們對交情的感覺一致，都是「${REL[2].o[ca]}」。`:`${nm(0)}覺得是「${REL[2].o[ca]}」，${nm(1)}覺得是「${REL[2].o[cb]}」。差一點點也很正常，聊聊各自的標準是什麼。`;
   return `<h1>我們的關係</h1>
   <div class="card"><table><tr><th>題目</th><th>${esc(nm(0))}</th><th>${esc(nm(1))}</th><th></th></tr>${R}</table></div>
-  <p class="notice">${esc(msg)}</p>${reactBox('rel')}<button class="btn" data-a="next">抽對話卡</button>`;
+  <p class="notice">${esc(msg)}</p>${reactBox('rel')}<button class="btn" data-a="next">進入升級問答</button>`;
 }
 
-function talkCards(){
-  const c=[];
-  for(const g of [0,1]){
-    const t=1-g,sc=score(g),G=S.players[g].guess,T=S.players[t];
-    SCN.forEach((q,i)=>{if(!sc.m[i])c.push({type:'mismatch',tag:q.short,text:`${nm(g)}猜${nm(t)}會選「${q.opts[G.scn[i]]}」，但${nm(t)}其實是「${q.opts[T.self.scn[i]]}」。${nm(t)}說說你的版本，${nm(g)}為什麼會這樣猜？`})});
-    const sd=selfDim(t);let best=0;DIMS.forEach((_,k)=>{if(Math.abs(G.dims[k]-sd[k])>Math.abs(G.dims[best]-sd[best]))best=k});
-    if(Math.abs(G.dims[best]-sd[best])>=1)c.push({type:'mismatch',tag:DIMS[best].n,text:`${nm(g)}覺得${nm(t)}在「${DIMS[best].n}」偏向「${pole(DIMS[best],G.dims[best])}」，但${nm(t)}自己是「${pole(DIMS[best],sd[best])}」。差在哪裡？`});
-    const blind=G.words.filter(w=>!T.self.words.includes(w));
-    if(blind.length)c.push({type:'mismatch',tag:'盲點詞',text:`${nm(g)}覺得${nm(t)}很「${blind[0]}」，但${nm(t)}沒選這個詞。${nm(t)}自己怎麼看？`});
-  }
-  const ca=S.players[0].rel.close,cb=S.players[1].rel.close;
-  if(ca!==cb)c.push({type:'mismatch',tag:'交情',text:`${nm(0)}覺得你們是「${REL[2].o[ca]}」，${nm(1)}覺得是「${REL[2].o[cb]}」。各自說說，是哪些事讓你這樣覺得？`});
-  const fa=selfDim(0),fb=selfDim(1),fric=[];
-  DIMS.forEach((D,k)=>{if(Math.abs(fa[k]-fb[k])>=2)fric.push({type:'fric',tag:'可能的摩擦 · '+D.n,text:`${nm(0)}偏「${pole(D,fa[k])}」，${nm(1)}偏「${pole(D,fb[k])}」。最近有沒有因此卡住過？下次可以先約定什麼？（小提示：${D.tip}）`})});
-  const topic=[];
-  [0,1].forEach(g=>S.players[g].profile.topics.forEach(tp=>(TOPIC_Q[tp]||[]).forEach(q=>topic.push({type:'topic',tag:'想聊 · '+tp,text:`${nm(g)}想聊「${tp}」。${q}`}))));
-  return c.slice(0,9).concat(fric,topic,GENERIC_TALK.map(x=>({...x,type:'generic'})));
+function starNote(k,a){if(!a||a.length!==1)return '';const t=(STAR_TEXT[k]||{})[a[0]];return t?`<p class="small">${esc(t)}</p>`:''}
+function sStars(p){
+  const st=S.players[p].profile.stars;
+  if(!st)return `<h1>星座</h1><p class="sub">你沒有填生日，這段先跳過。</p><button class="btn" data-a="next">繼續</button>`;
+  const two=PLANETS.some(pl=>(st[pl.k]||[]).length>1);
+  return `${guide('moai','星座只是拿來聊天的，準不準你說了算。')}<h1>你的五個星位</h1><p class="sub">這是占星的看法，好玩就好，準不準你自己判斷。</p>
+  ${PLANETS.map(pl=>`<div class="card"><b>${pl.e} ${pl.n}</b> <span class="small">${pl.d}</span><div style="font-size:1.25rem;font-weight:800;margin-top:4px">${esc(starName(st[pl.k]))}</div>${starNote(pl.k,st[pl.k])}</div>`).join('')}
+  ${two?'<p class="notice">有些星位在你生日那天剛好換星座，沒有出生時間沒辦法確定，所以兩個都列出來。</p>':''}
+  <button class="btn" data-a="next">繼續</button>`;
 }
-function talkList(){
-  const all=talkCards();
-  const l=S.tcat==='all'?all:all.filter(c=>c.type===S.tcat);
-  return l.length?l:all;
+function sRStar(){
+  const A=S.players[0].profile.stars,B=S.players[1].profile.stars;
+  const rel=(a,b)=>{
+    if(!a||!b)return '';
+    if(a.length>1||b.length>1)return '當天換座，不確定';
+    if(a[0]===b[0])return '同座 ✔';
+    return elOf(a[0])===elOf(b[0])?'同為'+elOf(a[0])+'象':'';
+  };
+  const rows=PLANETS.map(pl=>`<tr><td>${pl.e} ${pl.n}<br><span class="small">${pl.d}</span></td><td>${A?esc(starName(A[pl.k])):'—'}</td><td>${B?esc(starName(B[pl.k])):'—'}</td><td class="small">${rel(A&&A[pl.k],B&&B[pl.k])}</td></tr>`).join('');
+  return `${guide('moai','把星位和剛才的摩擦地圖放在一起看看。')}<h1>你們的星位</h1><p class="sub">占星的看法：兩個人相處的底層，除了成長環境，也跟各自星座的本質有關。跟剛才的摩擦地圖對照看看，哪裡一致、哪裡不一樣？</p>
+  <div class="card"><table><tr><th></th><th>${esc(nm(0))}</th><th>${esc(nm(1))}</th><th></th></tr>${rows}</table></div>
+  ${(!A||!B)?'<p class="notice">有人沒填生日，所以只顯示有填的那一位。</p>':''}
+  <p class="notice">星盤只是聊天的材料。你們覺得準嗎？</p>${reactBox('star')}
+  <button class="btn" data-a="next">看形容詞三區</button>`;
+}
+function gapList(){
+  return SCN.map((q,i)=>{
+    const n=[0,1].filter(g=>S.players[g].guess.scn[i]!==S.players[1-g].self.scn[i]).length;
+    return {i,n};
+  }).filter(x=>x.n>0).sort((a,b)=>b.n-a.n||a.i-b.i);
+}
+function gapText(x){
+  const q=SCN[x.i],P0=S.players[0],P1=S.players[1];
+  return `「${q.short}」：${nm(0)}說自己是「${q.opts[P0.self.scn[x.i]]}」，${nm(1)}猜的是「${q.opts[P1.guess.scn[x.i]]}」；${nm(1)}說自己是「${q.opts[P1.self.scn[x.i]]}」，${nm(0)}猜的是「${q.opts[P0.guess.scn[x.i]]}」。`;
+}
+function sRGap(){
+  const g=gapList().slice(0,3);
+  return `${guide('fox','猜錯不丟臉，那正好是可以聊的地方。')}<h1>落差排行</h1><p class="sub">猜得最不一樣的地方，就是最好的聊天起點。第一名會變成升級問答的第一張卡。</p>
+  ${g.length?g.map((x,k)=>`<div class="card"><b>第 ${k+1} 名　${esc(SCN[x.i].short)}</b><p class="small" style="margin:4px 0 0">${esc(gapText(x))}</p></div>`).join(''):'<p class="notice">你們幾乎都猜對了！默契很好，接下來聊聊哪一題最讓你意外。</p>'}
+  <button class="btn" data-a="next">開始升級問答</button>`;
+}
+function ladderCards(){
+  const g=gapList()[0],c=[];
+  c.push({lv:'開場',tag:'落差最大的一題',text:g?gapText(g)+'先聊聊這題：你們各自會怎麼解釋？':'你們幾乎都猜對了。先聊聊：哪一題最讓你意外？'});
+  LV1.forEach((t,i)=>c.push({lv:'第 1 層',tag:'近期暖身',text:t}));
+  c.push({lv:'共同記憶',tag:'',text:'我們以前最常一起做的一件事是什麼？（或：你還記得哪一個我們的場景？）兩個人各說一個。'});
+  LV2.forEach(t=>c.push({lv:'第 2 層',tag:'近期的故事與想法',text:t}));
+  c.push({lv:'萬用卡',tag:'稱讚',text:'用一句話稱讚對方一個你剛剛發現的優點。'});
+  LV3.slice(0,3).forEach(t=>c.push({lv:'第 3 層',tag:'想念與期待',text:t}));
+  c.push({lv:'萬用卡',tag:'換位思考',text:'用對方的口吻，回答你剛剛那一題。'});
+  LV3.slice(3).forEach(t=>c.push({lv:'第 3 層',tag:'想念與期待',text:t}));
+  c.push({lv:'萬用卡',tag:'喘口氣',text:'各自喝一口水，安靜 30 秒再繼續。'});
+  c.push({lv:'結尾',tag:'說出還在乎',text:'各自完成這句話：「今天見到你（或聊完），我最開心的是…」。再約定一件下次會一起做的小事。'});
+  return c;
+}
+function sRTalk(){
+  const cs=ladderCards(),n=cs.length,i=Math.max(0,Math.min(S.talk,n-1)),c=cs[i];
+  const who={'開場':['boy','先從你們最不一樣的地方開始。'],'第 1 層':['mole','先輕輕地聊，不用想太多。'],'共同記憶':['fox','想起來的事，不管大小都可以說。'],'第 2 層':['fox','慢慢說，說多少你決定。'],'萬用卡':['horse','停一下也沒關係。'],'第 3 層':['horse','不想答的，說一聲跳過就好。'],'結尾':['boy','謝謝你今天來。']}[c.lv]||['boy',''];
+  return `${i===0?quote('我們只看得見外在，但幾乎所有事都發生在我們的內心。'):''}${guide(who[0],who[1])}<h1>升級問答</h1><p class="sub">${S.rmode==='online'?'可以用訊息或視訊一起聊，也可以在下方各自留言給對方。':'現在可以放下手機，面對面聊。'}每張卡兩個人都要答，翻到的人先說，不想答可以跳過。</p>
+  <div class="talk pop" key="${i}"><span class="tag">${esc(c.lv)}${c.tag?' · '+esc(c.tag):''}</span><p>${esc(c.text)}</p></div>
+  <p class="small center">第 ${i+1} / ${n} 張</p>
+  ${S.rmode==='online'?reactBox(hashStr(c.text)):''}
+  <div class="row">${i>0?'<button class="btn ghost" data-a="talkprev">上一張</button>':''}${i<n-1?'<button class="btn" data-a="talk">下一張</button>':'<button class="btn" data-a="next">結束遊戲</button>'}</div>`;
 }
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return 'talk-'+(h>>>0).toString(36)}
-function sRTalk(){
-  const cs=talkList(),c=cs[S.talk%cs.length];
-  return `<h1>對話卡</h1><p class="sub">${S.rmode==='online'?'系統根據你們猜錯的地方挑出來。你可以用訊息、視訊聊聊，或直接在下方留言給對方。':'系統根據你們猜錯的地方挑出來。現在可以放下手機，面對面輪流聊；聊完再抽下一張。'}</p>
-  <div class="row" style="margin:8px 0">${TCATS.map(([k,n])=>`<button class="chip ${S.tcat===k?'on':''}" data-a="tcat" data-v="${k}">${n}</button>`).join('')}</div>
-  <div class="talk pop" key="${S.talk}"><span class="tag">${esc(c.tag)}</span><p>${esc(c.text)}</p></div>
-  <p class="small center">第 ${S.talk%cs.length+1} / ${cs.length} 張</p>
-  ${S.rmode==='online'?reactBox(hashStr(c.text)):''}
-  <button class="btn" data-a="talk">再抽一張</button>
-  <button class="btn ghost" data-a="next">結束遊戲</button>`;
-}
 
 const REACTS=['😂','😮','🥹','🤔','❤️','👏'];
-function rkLabel(k){if(k.startsWith('talk-'))return '對話卡';if(k.startsWith('scn'))return SCN[+k.slice(3)].short;return {fric:'摩擦地圖',talk:'對話卡',score:'默契分數',dim:'面向對照',words:'形容詞',rel:'關係對照'}[k]||k}
+function rkLabel(k){if(k.startsWith('talk-'))return '升級問答';if(k.startsWith('scn'))return SCN[+k.slice(3)].short;return {fric:'摩擦地圖',talk:'升級問答',star:'星位',score:'默契分數',dim:'面向對照',words:'形容詞',rel:'關係對照'}[k]||k}
 function reactText(r){return Object.entries(r||{}).filter(([k,v])=>v&&(v.e||v.t)).map(([k,v])=>rkLabel(k)+':'+(v.e||'')+(v.t?'「'+v.t+'」':'')).join('；')}
 function reactBox(key){
   const me=S.me,o=1-me,mine=(S.players[me].reacts||{})[key]||{},theirs=(S.players[o].reacts||{})[key];
@@ -586,12 +678,12 @@ function fbChips(key,list){
 }
 function sREnd(){
   const c=combined();
-  return `<div class="hero">🎉</div><h1 class="center">玩完了！</h1>
+  return `${quote('家，不一定是一個地方，對嗎？')}${guide('horse','慢慢走，下次再見。')}<h1 class="center">玩完了！</h1>
   <p class="center sub">默契分數 ${c}　·　${tier(c)}</p>
   ${S.rmode==='online'?`<p class="notice">之後對方留下新的表情或評論，用房間碼 <b>${esc(S.code)}</b> 回到房間就看得到。</p>`:''}
   <div class="card"><h2 style="margin-top:0">給設計者的測試回饋</h2>
   <label>整體長度</label>${fbChips('len',['太長','剛好','可以再多一點'])}
-  <label>最有趣的環節</label>${fbChips('fun',['心理測驗','猜猜看','形容詞三區','對話卡'])}
+  <label>最有趣的環節</label>${fbChips('fun',['心理測驗','猜猜看','星座','升級問答'])}
   <button class="btn sm" data-a="fbsend" ${S.fb.sent?'disabled':''}>${S.fb.sent?'已送出，謝謝':'送出回饋'}</button></div>
   <button class="btn" data-a="restart">離開房間，回首頁</button>`;
 }
@@ -603,14 +695,14 @@ function csvParts(recs){
   const h=['時間','場次','玩家','暱稱','狀態','興趣','想聊話題','一句話','同意研究','同意展出',
     ...DIMS.map(d=>'自評_'+d.n),'自選形容詞',...SCN.map(q=>'自答_'+q.short),
     ...DIMS.map(d=>'猜對方_'+d.n),...SCN.map(q=>'猜對方_'+q.short),'猜對方形容詞',
-    ...REL.map(r=>'關係_'+r.q),'玩法','情境猜中數','該玩家默契分','雙人默契','回饋_長度','回饋_最有趣','反應與評論','題庫版本','MBTI風格_自評'];
+    ...REL.map(r=>'關係_'+r.q),'玩法','情境猜中數','該玩家默契分','雙人默契','回饋_長度','回饋_最有趣','反應與評論','題庫版本','MBTI風格_自評',...PLANETS.map(pl=>'星位_'+pl.n)];
   const rows=[];
   recs.forEach(r=>[0,1].forEach(g=>{
     const p=r.players[g],f=fbOf(r,g);
     rows.push([new Date(r.ts).toISOString(),r.event,g+1,p.name,p.status,p.interests.join('、'),p.topics.join('、'),p.line,p.cr?'是':'否',p.cs?'是':'否',
       ...p.dims.map(v=>v.toFixed(1)),p.words.join('、'),...p.scn.map((v,i)=>SCN[i].opts[v]),
       ...p.guessDims,...p.guessScn.map((v,i)=>SCN[i].opts[v]),p.guessWords.join('、'),
-      ...REL.map(x=>x.o[p.rel[x.k]]),r.mode==='online'?'線上':'線下',r.scores.hit[g],g?r.scores.b:r.scores.a,r.scores.combined,f.len||'',f.fun||'',reactText((RX[r.sid+'-'+g]||{}).reacts),r.bank||'v1',mbtiOf(p.dims)]);
+      ...REL.map(x=>x.o[p.rel[x.k]]),r.mode==='online'?'線上':'線下',r.scores.hit[g],g?r.scores.b:r.scores.a,r.scores.combined,f.len||'',f.fun||'',reactText((RX[r.sid+'-'+g]||{}).reacts),r.bank||'v1',mbtiOf(p.dims),...PLANETS.map(pl=>((p.stars||{})[pl.k]||[]).join('/'))]);
   }));
   return {h,rows};
 }
@@ -648,9 +740,9 @@ async function initFirebase(){
 const seatId=i=>i?'b':'a';
 function buildRec(){
   const a=score(0),b=score(1);
-  return {sid:S.code+'-'+S.created,ts:S.created||Date.now(),event:EVENT,mode:S.rmode,bank:'v2',
+  return {sid:S.code+'-'+S.created,ts:S.created||Date.now(),event:EVENT,mode:S.rmode,bank:'v3',
     players:S.players.map((P,i)=>({name:nm(i),emoji:P.profile.emoji,status:P.profile.status,interests:P.profile.interests,topics:P.profile.topics,line:P.profile.line,
-      cr:P.profile.cr,cs:P.profile.cs,dims:selfDim(i),words:P.self.words,scn:P.self.scn,
+      cr:P.profile.cr,cs:P.profile.cs,stars:P.profile.stars||null,dims:selfDim(i),words:P.self.words,scn:P.self.scn,
       guessDims:P.guess.dims,guessScn:P.guess.scn,guessWords:P.guess.words,rel:P.rel})),
     scores:{a:a.sc,b:b.sc,combined:combined(),hit:[a.hit,b.hit]}};
 }
@@ -753,14 +845,20 @@ async function resumeRoom(seat){
 function leaveRoom(){S.unsubs.forEach(u=>{try{u()}catch(_){}});const ev=EVENT;S=fresh();EVENT=ev;JOINCODE='';render(false)}
 
 /* ===== 事件 ===== */
+function saveBirthday(){
+  if(!S.bdayOK||!/^\d{4}-\d{2}-\d{2}$/.test(S.bday||''))return;
+  const st=S.players[S.me].profile.stars;
+  sheetPost({action:'saveBirthday',sid:S.code+'-'+S.created,seat:S.me,name:nm(S.me),birthday:S.bday,sign:st?(st.sun||[]).join('/'):''});
+}
 function go(n){
   const cur=S.steps[S.step];
   if(n>0&&cur){
-    if(cur.t==='profile'){S.myF.profileDone=true;pushSeat()}
+    if(cur.t==='profile'){S.myF.profileDone=true;pushSeat();saveBirthday()}
     if(cur.t==='card'){S.myF.selfDone=true;pushSeat()}
     if(cur.t==='rel'){S.myF.done=true;pushSeat()}
   }
   S.step=Math.max(0,Math.min(S.steps.length-1,S.step+n));
+  while(S.steps[S.step].t==='stars'&&!S.players[S.me].profile.stars&&S.step>0&&S.step<S.steps.length-1)S.step+=(n>=0?1:-1);
   render(false);
   if(['lobby','wait-prof','wait-done'].includes(S.steps[S.step].t))checkAuto();
 }
@@ -776,7 +874,7 @@ document.addEventListener('click',async e=>{
     case 'resume':resumeRoom(+d.v);break;
     case 'hm':HOMEMODE=d.v;S.joinErr='';render(false);break;
     case 'next':
-      if(S.mode==='reveal'){S.revStep=Math.min(REV.length-1,S.revStep+1);pushSync();render(false)}
+      if(S.mode==='reveal'){S.revStep=Math.min(REV.length-1,S.revStep+1);while(REV[S.revStep].t==='r-star'&&!(S.players[0].profile.stars||S.players[1].profile.stars))S.revStep++;pushSync();render(false)}
       else go(1);
       break;
     case 'emoji':S.players[p].profile.emoji=v;render(true);break;
@@ -797,8 +895,8 @@ document.addEventListener('click',async e=>{
       try{await navigator.clipboard.writeText(inviteText());ok=true}catch(_){}
       if(!ok){try{const ta=document.getElementById('invtext');ta.removeAttribute('readonly');ta.select();ok=document.execCommand('copy');ta.setAttribute('readonly','')}catch(_){}}
       S.inv=ok?'已複製，貼到 IG、LINE 或任何地方傳給對方。':'無法自動複製，請長按上方文字框手動複製。';render(true);break}
-    case 'tcat':S.tcat=v;S.talk=0;pushSync();render(true);break;
     case 'talk':S.talk++;pushSync();render(true);break;
+    case 'talkprev':S.talk=Math.max(0,S.talk-1);pushSync();render(true);break;
     case 'react':{const R=S.players[S.me].reacts=S.players[S.me].reacts||{};const m=R[d.k]||{};R[d.k]={...m,e:m.e===v?'':v};pushReacts();render(true);break}
     case 'rsend':{const R=S.players[S.me].reacts=S.players[S.me].reacts||{};const m=R[d.k]||{};R[d.k]={...m,t:(S.draft[d.k]||'').trim()};pushReacts();render(true);break}
     case 'restart':leaveRoom();break;
@@ -816,10 +914,12 @@ document.addEventListener('input',e=>{
   const p=+t.dataset.p;
   if(f==='name'){S.players[p].profile.name=t.value;const btn=document.getElementById('pf-next');if(btn)btn.disabled=!t.value.trim()}
   if(f==='line')S.players[p].profile.line=t.value;
+  if(f==='bday'){const v=t.value;S.bday=v;computeStars(v).then(st=>{if(S.bday===v){S.players[p].profile.stars=st;if(S.myF&&S.myF.profileDone)pushSeat()}}).catch(()=>{S.players[p].profile.stars=null})}
 });
 document.addEventListener('change',e=>{
   const t=e.target,f=t.dataset.f;if(!f)return;
   if(f==='cr'||f==='cs')S.players[+t.dataset.p].profile[f]=t.checked;
+  if(f==='bdayok')S.bdayOK=t.checked;
 });
 
 /* ===== 啟動與能力偵測 ===== */
