@@ -696,10 +696,11 @@ function view(id){
     <p class="small" style="margin-top:6px">你留的聯絡方式只用來安排這次見面，不會公開或給別人。</p>
     <textarea id="out" rows="11" readonly style="margin-top:14px">${esc(m)}</textarea>
     <button type="button" class="btn" data-a="copy" style="margin-top:14px">📋 複製訊息</button>
+    <button type="button" class="btn" data-a="fbsend" ${A.sent?'disabled':''} style="margin-top:10px">${A.sent?'✅ 已傳給我了，謝謝你！':'📨 複製不了？直接傳給我'}</button>
     <p class="small" id="hint" role="status">${esc(A.hint||'按下去會複製上面的訊息，貼給我就好（用你平常跟我聊天的方式都可以）。')}</p>
     <button type="button" class="btn" id="igdone" data-a="igdone" ${A.igDone?'disabled':'hidden'} style="margin-top:10px">${A.igDone?'✅ 謝謝你！我收到後會回你 💛':'我已經傳給你了 ✅'}</button>
     <p class="note">按「複製訊息」或「送出更新」時，這份回覆也會同步存到我的後台，方便我幫你排時間；沒按之前，這張卡不會離開你的手機。</p>
-    ${A.editing?`<button type="button" class="btn" data-a="fbsend" ${A.sent?'disabled':''} style="margin-top:10px">${A.sent?'✅ 已更新':'送出更新'}</button>`:''}
+
     <div id="editbox">${editBox()}</div>
     <button class="btn ghost" data-a="again">重新填一次</button>`;
   }
@@ -854,7 +855,8 @@ document.addEventListener('click',async e=>{
       if(!emailOK(A.email.trim())){A.hint='Email 格式好像不太對，請檢查一下，或清空不填。';render(true);break}
       A.hint='';render(true);
       const ok=await sendData();
-      if(!ok)A.hint='直接傳送失敗了，請再按一次「複製訊息」。';
+      if(!ok)A.hint='直接傳送失敗了，請再按一次，或改按「複製訊息」。';
+      else A.hint='已經傳給我了！我收到後會回你 💛';
       render(true);break}
     case 'share':{
       let done=false;
