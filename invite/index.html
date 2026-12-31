@@ -89,6 +89,7 @@ textarea{resize:vertical;line-height:1.6}
 .reveal b.ok{color:var(--ok)}.reveal b.no{color:var(--no)}
 .card{text-align:center;background:linear-gradient(160deg,#F3E2B8,#E5CF9F);border:2px solid var(--accent);border-radius:10px;padding:22px 18px;margin:8px 0 14px;box-shadow:0 4px 0 var(--shade)}
 .wait{margin:12px 0;padding:10px 14px;border-left:4px solid var(--gold);background:var(--paper);border-radius:0 8px 8px 0;font-family:var(--serif);font-size:.95rem;color:var(--accent);line-height:1.7}
+.wait .src{display:block;margin-top:4px;font-family:var(--sans);font-size:.78rem;color:var(--sub)}
 .card .em svg{width:84px;height:119px;display:block;margin:0 auto}
 .card .rn{font-family:var(--serif);font-size:1.5rem;color:var(--accent);margin:4px 0 0}
 .card .tg{font-size:.84rem;color:var(--sub)}
@@ -605,7 +606,7 @@ function view(id){
   if(id==='intro')return `
     <h1>我們來見面吧！</h1>
     <p>${esc(CONFIG.intro)}</p>
-    <p class="wait">🦊 約好的那一刻，期待就開始了。<br>從你按下「開始」，我就開始想著要見到你。</p>
+    <p class="wait">🦊 「比方說，你下午四點來，我從三點就開始覺得幸福。」<span class="src">——聖修伯里《小王子》第二十一章，狐狸說的話（根據法文原文翻譯）</span></p>
     <h2 style="margin-top:18px">歡迎來跟我約飯！</h2>
     <p class="sub">你最喜歡《小王子》中的哪個角色？</p>
     <div class="heroes">${HEROES.map((h,i)=>`<button type="button" class="hero ${A.hero===h.k?'on':''}" data-a="hero" data-k="${h.k}" aria-pressed="${A.hero===h.k}"><span class="hp">${walkerSvg(h.k)}</span><b>${i+1}　${h.n}</b></button>`).join('')}</div>
@@ -684,7 +685,7 @@ function view(id){
         <dt>氣氛</dt><dd>${esc(VIBE[A.vibe])}</dd>
       </dl>
     </div>
-    <p class="wait">約好了，從現在起我就開始期待。<br>你選的日子，我會當成這幾天最想要的事。</p>
+    <p class="wait">🦊 「你越接近約好的時間，我就越覺得幸福。」<span class="src">——聖修伯里《小王子》第二十一章，狐狸說的話（根據法文原文翻譯）</span><br>約好了，我從現在就開始期待。</p>
     <p class="small">小王子角色只是好玩的分類，不是正式測驗。</p>
     <h2 style="margin-top:22px">把見面資訊傳給我</h2>
     <p class="sub" style="margin-bottom:4px">留 Email，確定時間後我會直接寄行事曆邀請給你，點一下就能加進你的 Google 日曆，不會忘記。<br>沒有 Email 也沒關係，留 IG，我會私訊你。</p>
